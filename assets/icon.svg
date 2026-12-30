@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111d2a"/>
+      <stop offset="100%" stop-color="#1d3240"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="1" y1="0" x2="0" y2="0.45">
+      <stop offset="0%" stop-color="#f6c468" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#f6c468" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded tile -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#sky)" stroke="#334c5e" stroke-width="4"/>
+  <!-- Sweeping lantern beam -->
+  <polygon points="154,82 8,54 8,144" fill="url(#beam)"/>
+  <!-- Cliff silhouette -->
+  <path d="M8,196 L88,196 L118,176 L248,176 L248,196 Q248,248 196,248 L60,248 Q8,248 8,196 Z" fill="#0d151e"/>
+  <!-- Lighthouse tower -->
+  <polygon points="138,180 144,96 164,96 170,180" fill="#e5e1d6"/>
+  <rect x="139" y="90" width="30" height="8" rx="2" fill="#2a3a46"/>
+  <!-- Lantern dome -->
+  <rect x="145" y="72" width="18" height="18" rx="2" fill="#f6c468"/>
+  <path d="M141,73 Q154,54 167,73 Z" fill="#2a3a46"/>
+  <!-- Tower windows -->
+  <rect x="151" y="114" width="6" height="10" rx="1.5" fill="#1d3240"/>
+  <rect x="151" y="142" width="6" height="12" rx="1.5" fill="#1d3240"/>
+  <!-- Red sea buoy accent -->
+  <circle cx="62" cy="182" r="5" fill="#d9534f"/>
+  <circle cx="62" cy="182" r="10" fill="#d9534f" fill-opacity="0.25"/>
+</svg>

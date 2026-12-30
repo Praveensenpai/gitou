@@ -50,9 +50,10 @@ Three investigators wake up inside storm-locked Kiri-ga-Misaki Lighthouse after 
 
 ### <img src="https://api.iconify.design/lucide/terminal.svg?color=%23f2b85b" width="18" height="18" align="absmiddle" /> Linux One-Liner
 
+Installs the app, icon, and **Gitou (偽灯)** app launcher / desktop entry (no terminal needed to launch).
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Praveensenpai/gitou/main/install.sh | bash
-gitou
 ```
 
 ### <img src="https://api.iconify.design/lucide/monitor.svg?color=%2338bdf8" width="18" height="18" align="absmiddle" /> Windows Setup
