@@ -3,8 +3,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
-#define GL_GLEXT_PROTOTYPES
-#include <SDL3/SDL_opengl.h>
+#include "gl_loader.hpp"
 
 #include <algorithm>
 #include <cmath>

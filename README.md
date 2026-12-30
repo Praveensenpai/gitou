@@ -1,13 +1,13 @@
 <div align="center">
 
-# 第四の灯台 — The Fourth Beacon
+# 偽灯 — Gitou
 
-A Japanese-voiced coastal lighthouse mystery visual novel for desktop, featuring live storm lighting, three endings, and toggleable English subtitles.
+A Japanese-voiced coastal lighthouse mystery visual novel for Linux and Windows, featuring live storm lighting, three endings, and toggleable English subtitles.
 
-[![Download Latest](https://img.shields.io/badge/Download-Latest_Release-89b4fa?style=for-the-badge&logo=github&logoColor=1e1e2e)](https://github.com/Praveensenpai/fourth-beacon/releases/latest)
-[![Linux Binary](https://img.shields.io/badge/Linux-x86__64-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/Praveensenpai/fourth-beacon/releases/latest)
+[![Download Linux](https://img.shields.io/badge/Linux-x86__64-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/Praveensenpai/gitou/releases/latest)
+[![Download Windows](https://img.shields.io/badge/Windows-x86__64-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Praveensenpai/gitou/releases/latest)
 [![Controls](https://img.shields.io/badge/Controls-Quick_Guide-a6e3a1?style=for-the-badge&logo=keyboard&logoColor=1e1e2e)](#controls)
-[![Report Issue](https://img.shields.io/badge/Support-Report_Bug-f38ba8?style=for-the-badge&logo=githubactions&logoColor=1e1e2e)](https://github.com/Praveensenpai/fourth-beacon/issues)
+[![Report Issue](https://img.shields.io/badge/Support-Report_Bug-f38ba8?style=for-the-badge&logo=githubactions&logoColor=1e1e2e)](https://github.com/Praveensenpai/gitou/issues)
 
 </div>
 
@@ -38,25 +38,29 @@ Three investigators wake up inside storm-locked Kiri-ga-Misaki Lighthouse after 
 
 ## Quick Start
 
-[![Download Latest](https://img.shields.io/badge/Download-Latest_Release-89b4fa?style=for-the-badge&logo=github&logoColor=1e1e2e)](https://github.com/Praveensenpai/fourth-beacon/releases/latest)
+### Linux (`x86_64`)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Praveensenpai/fourth-beacon/main/install.sh | bash
-fourth-beacon
+curl -fsSL https://raw.githubusercontent.com/Praveensenpai/gitou/main/install.sh | bash
+gitou
 ```
+
+### Windows (`x86_64`)
+
+Download `gitou-x86_64-windows.zip` from the latest release, extract it, and run `gitou.exe`. Japanese fonts, voice audio, and `SDL3.dll` are bundled inside the zip.
 
 <details>
 <summary>Build from source (developers)</summary>
 
-Requires CMake, Ninja, a C++20 compiler, SDL3, OpenGL, FreeType2, and `Noto Serif/Sans CJK JP` fonts.
+Requires CMake, Ninja (Linux) or Visual Studio 2022 (Windows), a C++20 compiler, SDL3, OpenGL, and FreeType2.
 
 ```bash
-git clone https://github.com/Praveensenpai/fourth-beacon.git
-cd fourth-beacon
+git clone https://github.com/Praveensenpai/gitou.git
+cd gitou
 cmake -B build -G Ninja
 cmake --build build
-./build/fourth-beacon --check --strict-voices
-./build/fourth-beacon
+./build/gitou --check --strict-voices
+./build/gitou
 ```
 
 </details>
@@ -67,7 +71,7 @@ cmake --build build
 | :--- | :--- |
 | `Space` / `Enter` / Click | Reveal line / advance |
 | `1`–`4` / Click | Choose dialogue option |
-| `U` | Toggle English subtitles (`EN:ON` / `EN:OFF`) |
+| `U` | Toggle English subtitles (`EN` / `JP`) |
 | `R` | Replay current Japanese voice line |
 | `A` / `Ctrl` | Auto-advance (waits for voice) / Skip read text |
 | `L` / Scroll Up | Open backlog with voice replay |

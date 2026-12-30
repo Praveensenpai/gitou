@@ -18,7 +18,11 @@ std::string now_timestamp() {
     auto now = std::chrono::system_clock::now();
     std::time_t tt = std::chrono::system_clock::to_time_t(now);
     std::tm tm_buf{};
+#ifdef _WIN32
+    localtime_s(&tm_buf, &tt);
+#else
     localtime_r(&tt, &tm_buf);
+#endif
     std::ostringstream oss;
     oss << std::put_time(&tm_buf, "%Y-%m-%d %H:%M");
     return oss.str();
@@ -142,17 +146,26 @@ void GameState::hide_char(const std::string& id) {
 }
 
 Storage::Storage() {
+#ifdef _WIN32
+    const char* appdata = std::getenv("APPDATA");
+    if (appdata && appdata[0] != '\0') {
+        data_dir_ = (fs::path(appdata) / "gitou").string();
+    } else {
+        data_dir_ = "./saves";
+    }
+#else
     const char* xdg = std::getenv("XDG_DATA_HOME");
     if (xdg && xdg[0] != '\0') {
-        data_dir_ = (fs::path(xdg) / "fourth-beacon").string();
+        data_dir_ = (fs::path(xdg) / "gitou").string();
     } else {
         const char* home = std::getenv("HOME");
         if (home && home[0] != '\0') {
-            data_dir_ = (fs::path(home) / ".local/share/fourth-beacon").string();
+            data_dir_ = (fs::path(home) / ".local/share/gitou").string();
         } else {
             data_dir_ = "./saves";
         }
     }
+#endif
 }
 
 std::string Storage::slot_path(int slot_id, bool is_quick) const {

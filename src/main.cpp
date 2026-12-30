@@ -1,8 +1,9 @@
+#include "gl_loader.hpp"
 #include "ui.hpp"
 #include "vn_script.hpp"
 
 #include <SDL3/SDL.h>
-#include <SDL3/SDL_opengl.h>
+#include <SDL3/SDL_main.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -99,7 +100,7 @@ int main(int argc, char** argv) {
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
     SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    SDL_Window* win = SDL_CreateWindow("第四の灯台 — The Fourth Beacon", 1280, 720, flags);
+    SDL_Window* win = SDL_CreateWindow("偽灯 — Gitou", 1280, 720, flags);
     if (!win) {
         std::cerr << "SDL_CreateWindow failed: " << SDL_GetError() << "\n";
         SDL_Quit();
@@ -114,6 +115,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     SDL_GL_SetSwapInterval(1);
+
+    std::string gl_err;
+    if (!vn::load_gl_functions(gl_err)) {
+        std::cerr << "OpenGL loader failed: " << gl_err << "\n";
+        SDL_GL_DestroyContext(ctx);
+        SDL_DestroyWindow(win);
+        SDL_Quit();
+        return 1;
+    }
 
     SDL_Cursor* cursor_default = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
     SDL_Cursor* cursor_pointer = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);

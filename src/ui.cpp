@@ -85,9 +85,31 @@ bool GameApp::init(bool headless_audio, std::string& err_out) {
         return false;
     }
 
-    const std::string serif = "/usr/share/fonts/noto-cjk/NotoSerifCJK-Regular.ttc";
-    const std::string serif_bold = "/usr/share/fonts/noto-cjk/NotoSerifCJK-SemiBold.ttc";
-    const std::string sans_med = "/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc";
+    auto pick_font = [&](const std::vector<std::string>& candidates) -> std::string {
+        for (const auto& c : candidates) {
+            if (fs::exists(c)) return c;
+        }
+        return candidates.back();
+    };
+    const std::string bundled = (fs::path(base_dir_) / "assets/fonts").string();
+    const std::string serif = pick_font({
+        (fs::path(bundled) / "NotoSerifCJKjp-Regular.otf").string(),
+        "/usr/share/fonts/noto-cjk/NotoSerifCJK-Regular.ttc",
+        "C:/Windows/Fonts/YuMincho.ttc",
+        "C:/Windows/Fonts/msgothic.ttc",
+    });
+    const std::string serif_bold = pick_font({
+        (fs::path(bundled) / "NotoSerifCJKjp-SemiBold.otf").string(),
+        "/usr/share/fonts/noto-cjk/NotoSerifCJK-SemiBold.ttc",
+        serif,
+    });
+    const std::string sans_med = pick_font({
+        (fs::path(bundled) / "NotoSansCJKjp-Medium.otf").string(),
+        "/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc",
+        "C:/Windows/Fonts/YuGothM.ttc",
+        "C:/Windows/Fonts/meiryo.ttc",
+        serif,
+    });
     if (!text_.init(serif, serif_bold, sans_med, err_out)) {
         return false;
     }
@@ -940,10 +962,10 @@ void GameApp::render_title() {
 
     emit_text("霧ヶ岬灯台怪異記録", x + 2.0f * s, ty - 28.0f * s, FontStyle::SansMedium,
               static_cast<int>(std::round(15.0f * s)), kAmber, true, 2.2f * s);
-    emit_text("第四の灯台", x, ty + 46.0f * s, FontStyle::SerifBold,
-              static_cast<int>(std::round(64.0f * s)), kTextMain, true, 2.0f * s);
-    emit_text("THE FOURTH BEACON", x + 3.0f * s, ty + 84.0f * s, FontStyle::SansMedium,
-              static_cast<int>(std::round(17.0f * s)), kTextMuted, true, 4.2f * s);
+    emit_text("偽灯", x, ty + 52.0f * s, FontStyle::SerifBold,
+              static_cast<int>(std::round(78.0f * s)), kTextMain, true, 8.0f * s);
+    emit_text("GITOU  •  FALSE LANTERN", x + 3.0f * s, ty + 88.0f * s, FontStyle::SansMedium,
+              static_cast<int>(std::round(16.5f * s)), kTextMuted, true, 3.8f * s);
 
     // Tapered brass rule under title
     renderer_.draw_rect_grad_h(x + 2.0f * s, ty + 102.0f * s, 260.0f * s, 2.0f * s,

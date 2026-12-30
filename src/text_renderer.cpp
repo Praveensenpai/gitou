@@ -3,8 +3,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 
-#define GL_GLEXT_PROTOTYPES
-#include <SDL3/SDL_opengl.h>
+#include "gl_loader.hpp"
 
 #include <algorithm>
 #include <cmath>
