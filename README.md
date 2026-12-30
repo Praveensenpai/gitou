@@ -80,8 +80,10 @@ cmake --build build
 
 | Key | Action |
 | :--- | :--- |
-| `Space` / `Enter` / Click | Reveal line / advance |
-| `1`–`4` / Click | Choose dialogue option |
+| `Up` / `Down` / `W` / `S` / `Tab` | Navigate menus, choices, and backlog |
+| `Left` / `Right` | Toggle switches & adjust volume/speed in Settings |
+| `Space` / `Enter` / Click | Select item / reveal line / advance |
+| `1`–`4` / Click | Pick dialogue choice directly |
 | `U` | Toggle English subtitles (`EN` / `JP`) |
 | `R` | Replay current Japanese voice line |
 | `A` / `Ctrl` | Auto-advance (waits for voice) / Skip read text |

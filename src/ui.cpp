@@ -135,6 +135,9 @@ void GameApp::on_resize(int w, int h) {
 }
 
 void GameApp::on_mouse_move(float x, float y) {
+    if (std::abs(x - mouse_x_) > 1.0f || std::abs(y - mouse_y_) > 1.0f) {
+        kb_active_ = false;
+    }
     mouse_x_ = x;
     mouse_y_ = y;
 }
@@ -142,6 +145,7 @@ void GameApp::on_mouse_move(float x, float y) {
 void GameApp::set_overlay(Overlay ov) {
     if (ov != overlay_) {
         overlay_ = ov;
+        kb_focus_id_.clear();
         if (ov != Overlay::None) overlay_anim_ = 0.0f;
     }
 }
@@ -321,6 +325,7 @@ void GameApp::enter_current_node() {
         auto_mode_ = false;
         line_revealed_ = true;
         choice_anim_ = 0.0f;
+        kb_focus_id_.clear();
         return;
     }
     active_speaker_ = n.speaker;
@@ -443,6 +448,59 @@ void GameApp::on_mouse_up(float x, float y, int button) {
     }
 }
 
+void GameApp::move_focus(int delta) {
+    if (buttons_.empty()) return;
+    // Exclude top-right HUD dock from modal/choice cycling when in choice mode
+    std::vector<std::size_t> nav;
+    nav.reserve(buttons_.size());
+    bool skip_hud = (mode_ == AppMode::Playing && overlay_ == Overlay::None);
+    for (std::size_t i = 0; i < buttons_.size(); ++i) {
+        if (skip_hud && buttons_[i].anim_id.rfind("hud_", 0) == 0) continue;
+        if (skip_hud && buttons_[i].anim_id == "dlg_replay") continue;
+        nav.push_back(i);
+    }
+    if (nav.empty()) return;
+    int cur_pos = -1;
+    for (std::size_t k = 0; k < nav.size(); ++k) {
+        if (buttons_[nav[k]].anim_id == kb_focus_id_) {
+            cur_pos = static_cast<int>(k);
+            break;
+        }
+    }
+    int n = static_cast<int>(nav.size());
+    int next_pos = (cur_pos < 0) ? (delta >= 0 ? 0 : n - 1) : ((cur_pos + delta) % n + n) % n;
+    kb_active_ = true;
+    kb_focus_id_ = buttons_[nav[static_cast<std::size_t>(next_pos)]].anim_id;
+    get_anim(kb_focus_id_).shimmer = -0.25f;
+}
+
+void GameApp::activate_focused() {
+    if (kb_focus_id_.empty()) return;
+    for (const auto& b : buttons_) {
+        if (b.anim_id == kb_focus_id_) {
+            float cx = b.x + b.w * 0.5f;
+            float cy = b.y + b.h * 0.5f;
+            get_anim(b.anim_id).flash = 1.0f;
+            spawn_ripple(cx, cy, std::max(b.w, b.h) * 0.9f, {0.96f, 0.74f, 0.38f, 0.50f});
+            handle_action(b.action, cx, cy);
+            return;
+        }
+    }
+}
+
+bool GameApp::adjust_settings_row(int dir) {
+    if (overlay_ != Overlay::Settings) return false;
+    std::string id = kb_focus_id_;
+    if (id == "sw_en") { handle_action("toggle_en", 0, 0); return true; }
+    if (id == "sw_jp") { handle_action("toggle_jp", 0, 0); return true; }
+    if (id == "sw_rom") { handle_action("toggle_romaji", 0, 0); return true; }
+    if (id == "sw_fs") { handle_action("toggle_fullscreen", 0, 0); return true; }
+    if (id == "sp_d" || id == "sp_u") { handle_action(dir < 0 ? "speed_down" : "speed_up", 0, 0); return true; }
+    if (id == "vv_d" || id == "vv_u") { handle_action(dir < 0 ? "voice_down" : "voice_up", 0, 0); return true; }
+    if (id == "av_d" || id == "av_u") { handle_action(dir < 0 ? "amb_down" : "amb_up", 0, 0); return true; }
+    return false;
+}
+
 void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
     if (sdl_key == SDLK_F11) {
         persistent_.fullscreen = !persistent_.fullscreen;
@@ -465,9 +523,50 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         return;
     }
 
-    if (mode_ == AppMode::Title) {
-        if ((sdl_key == SDLK_RETURN || sdl_key == SDLK_SPACE) && overlay_ == Overlay::None) {
-            start_new_game();
+    // Backlog scrolling with Up / Down / PageUp / PageDown
+    if (overlay_ == Overlay::Backlog) {
+        if (sdl_key == SDLK_UP || sdl_key == SDLK_W) {
+            backlog_scroll_ = std::max(0.0f, backlog_scroll_ + 64.0f * ui_scale());
+            return;
+        }
+        if (sdl_key == SDLK_DOWN || sdl_key == SDLK_S) {
+            backlog_scroll_ = std::max(0.0f, backlog_scroll_ - 64.0f * ui_scale());
+            return;
+        }
+        if (sdl_key == SDLK_PAGEUP) {
+            backlog_scroll_ = std::max(0.0f, backlog_scroll_ + 260.0f * ui_scale());
+            return;
+        }
+        if (sdl_key == SDLK_PAGEDOWN) {
+            backlog_scroll_ = std::max(0.0f, backlog_scroll_ - 260.0f * ui_scale());
+            return;
+        }
+        if (sdl_key == SDLK_RETURN || sdl_key == SDLK_SPACE) {
+            set_overlay(Overlay::None);
+            return;
+        }
+        return;
+    }
+
+    // Title screen & any active modal overlay share arrow/tab/enter navigation
+    if (mode_ == AppMode::Title || overlay_ != Overlay::None) {
+        if (sdl_key == SDLK_UP || sdl_key == SDLK_W) { move_focus(-1); return; }
+        if (sdl_key == SDLK_DOWN || sdl_key == SDLK_S || sdl_key == SDLK_TAB) { move_focus(1); return; }
+        if (sdl_key == SDLK_LEFT) {
+            if (!adjust_settings_row(-1)) move_focus(-1);
+            return;
+        }
+        if (sdl_key == SDLK_RIGHT) {
+            if (!adjust_settings_row(1)) move_focus(1);
+            return;
+        }
+        if (sdl_key == SDLK_RETURN || sdl_key == SDLK_SPACE) {
+            if (kb_active_ && !kb_focus_id_.empty()) {
+                activate_focused();
+            } else if (mode_ == AppMode::Title && overlay_ == Overlay::None) {
+                start_new_game();
+            }
+            return;
         }
         return;
     }
@@ -476,6 +575,7 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         if (sdl_key == SDLK_RETURN || sdl_key == SDLK_SPACE) {
             mode_ = AppMode::Title;
             overlay_ = Overlay::None;
+            kb_focus_id_.clear();
             if (audio_ok_) audio_.set_ambient("title");
         }
         return;
@@ -487,17 +587,22 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         toast_timer_ = 1.4f;
         return;
     }
-    if (sdl_key == SDLK_R && overlay_ == Overlay::None) {
+    if (sdl_key == SDLK_R) {
         play_voice_file(active_voice_rel_);
         return;
     }
     if (sdl_key == SDLK_L) {
-        set_overlay(overlay_ == Overlay::Backlog ? Overlay::None : Overlay::Backlog);
+        set_overlay(Overlay::Backlog);
         backlog_scroll_ = 0.0f;
         return;
     }
     if (sdl_key == SDLK_S && !ctrl_held) {
-        set_overlay(overlay_ == Overlay::Save ? Overlay::None : Overlay::Save);
+        const auto& cur_check = script_.node(static_cast<std::size_t>(state_.node_index));
+        if (cur_check.kind == NodeKind::Choice) {
+            move_focus(1);
+        } else {
+            set_overlay(Overlay::Save);
+        }
         return;
     }
     if (sdl_key == SDLK_F5) {
@@ -517,29 +622,39 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         }
         return;
     }
-    if (sdl_key == SDLK_A && overlay_ == Overlay::None) {
+    if (sdl_key == SDLK_A) {
         auto_mode_ = !auto_mode_;
         if (auto_mode_) skip_mode_ = false;
         toast_text_ = auto_mode_ ? "Auto-advance: ON" : "Auto-advance: OFF";
         toast_timer_ = 1.3f;
         return;
     }
-    if ((sdl_key == SDLK_LCTRL || sdl_key == SDLK_RCTRL) && overlay_ == Overlay::None) {
+    if (sdl_key == SDLK_LCTRL || sdl_key == SDLK_RCTRL) {
         skip_mode_ = !skip_mode_;
         if (skip_mode_) auto_mode_ = false;
         return;
     }
 
-    if (overlay_ != Overlay::None) return;
-
     const auto& cur = script_.node(static_cast<std::size_t>(state_.node_index));
     if (cur.kind == NodeKind::Choice) {
+        if (sdl_key == SDLK_UP || sdl_key == SDLK_W) { move_focus(-1); return; }
+        if (sdl_key == SDLK_DOWN || sdl_key == SDLK_TAB) { move_focus(1); return; }
+        if (sdl_key == SDLK_RETURN || sdl_key == SDLK_SPACE) {
+            if (kb_active_ && !kb_focus_id_.empty()) activate_focused();
+            else choose_option(0);
+            return;
+        }
         if (sdl_key >= static_cast<int>(SDLK_1) && sdl_key <= static_cast<int>(SDLK_4)) {
             choose_option(sdl_key - static_cast<int>(SDLK_1));
         }
         return;
     }
-    if (sdl_key == SDLK_SPACE || sdl_key == SDLK_RETURN) {
+    if (sdl_key == SDLK_UP) {
+        set_overlay(Overlay::Backlog);
+        backlog_scroll_ = 0.0f;
+        return;
+    }
+    if (sdl_key == SDLK_SPACE || sdl_key == SDLK_RETURN || sdl_key == SDLK_DOWN) {
         auto_mode_ = false;
         advance_line();
     }
@@ -663,12 +778,21 @@ void GameApp::update(float dt) {
     choice_anim_ = std::min(1.0f, choice_anim_ + dt * 2.6f);
     dialogue_anim_ = std::min(1.0f, dialogue_anim_ + dt * 3.8f);
 
-    // Update hover hit from previous frame's registered buttons
+    // Update hover hit from mouse or keyboard focus
     hovered_id_.clear();
-    for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
-        if (is_hit(it->x, it->y, it->w, it->h)) {
-            hovered_id_ = it->anim_id;
-            break;
+    if (kb_active_ && !kb_focus_id_.empty()) {
+        bool valid = false;
+        for (const auto& b : buttons_) {
+            if (b.anim_id == kb_focus_id_) { valid = true; break; }
+        }
+        if (valid) hovered_id_ = kb_focus_id_;
+        else kb_focus_id_.clear();
+    } else {
+        for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
+            if (is_hit(it->x, it->y, it->w, it->h)) {
+                hovered_id_ = it->anim_id;
+                break;
+            }
         }
     }
     if (!hovered_id_.empty() && hovered_id_ != prev_hovered_id_) {

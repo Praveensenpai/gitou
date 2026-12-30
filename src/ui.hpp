@@ -99,6 +99,9 @@ private:
     void refresh_wrapped_text();
     void apply_fullscreen();
     void handle_action(const std::string& action, float click_x, float click_y);
+    void move_focus(int delta);
+    void activate_focused();
+    bool adjust_settings_row(int dir);
 
     void render_title();
     void render_playing();
@@ -149,6 +152,8 @@ private:
     std::string hovered_id_;
     std::string prev_hovered_id_;
     std::string pressed_id_;
+    std::string kb_focus_id_;
+    bool kb_active_ = false;
 
     std::unordered_map<std::string, ButtonAnim> anims_;
     std::vector<Ripple> ripples_;
