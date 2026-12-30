@@ -29,7 +29,7 @@ struct PersistentData {
     std::unordered_set<std::string> seen_lines;
     std::unordered_set<std::string> unlocked_endings;
     bool show_en_subs = true;
-    bool show_jp_text = false;
+    bool show_jp_text = true;
     bool show_romaji = true;
     float text_cps = 42.0f; // chars/sec (0 = instant)
     float voice_vol = 0.90f;

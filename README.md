@@ -24,7 +24,7 @@ Three investigators wake up inside storm-locked Kiri-ga-Misaki Lighthouse after 
 | | Feature | What it does |
 | :---: | :--- | :--- |
 | <img src="https://api.iconify.design/lucide/mic.svg?color=%23f9e2af" width="16" height="16" /> | **Full Japanese Voice** | All four characters voiced offline with room and radio audio shaping. |
-| <img src="https://api.iconify.design/lucide/languages.svg?color=%2389b4fa" width="16" height="16" /> | **Toggleable English Subtitles** | Press `U` anytime to switch between English subtitles and Japanese-only text, or enable both in Settings. |
+| <img src="https://api.iconify.design/lucide/languages.svg?color=%2389b4fa" width="16" height="16" /> | **Dual JP + EN Subtitles** | Starts in `JP+EN` mode; press `U` anytime to cycle `JP+EN` / `JP` / `EN`. |
 | <img src="https://api.iconify.design/lucide/cloud-rain.svg?color=%2394e2d5" width="16" height="16" /> | **Live Storm Atmosphere** | Painted scenes layered with real-time rain, sweeping lantern light, flicker, dust, and ambient surf audio. |
 | <img src="https://api.iconify.design/lucide/bookmark.svg?color=%23cba6f7" width="16" height="16" /> | **Complete Reader Tools** | Save-anywhere slots, quick save/load, voice-synced Auto-advance, read-only Skip, and Backlog with voice replay. |
 
@@ -86,7 +86,7 @@ cmake --build build
 | `Left` / `Right` | Toggle switches & adjust volume/speed in Settings |
 | `Space` / `Enter` / Click | Select item / reveal line / advance |
 | `1`–`4` / Click | Pick dialogue choice directly |
-| `U` | Toggle English subtitles (`EN` / `JP`) |
+| `U` | Cycle subtitles (`JP+EN` / `JP` / `EN`) |
 | `R` | Replay current Japanese voice line |
 | `A` / `Ctrl` | Auto-advance (waits for voice) / Skip read text |
 | `L` / Scroll Up | Open backlog with voice replay |

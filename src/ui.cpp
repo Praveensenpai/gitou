@@ -582,9 +582,7 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
     }
 
     if (sdl_key == SDLK_U) {
-        set_en_subs(!persistent_.show_en_subs);
-        toast_text_ = persistent_.show_en_subs ? "English subtitles: ON" : "English subtitles: OFF";
-        toast_timer_ = 1.4f;
+        handle_action("cycle_lang", 0, 0);
         return;
     }
     if (sdl_key == SDLK_R) {
@@ -689,6 +687,24 @@ void GameApp::handle_action(const std::string& action, float click_x, float clic
         if (audio_ok_) audio_.set_ambient("title");
     } else if (action == "quit") quit_ = true;
     else if (action == "toggle_en") set_en_subs(!persistent_.show_en_subs);
+    else if (action == "cycle_lang") {
+        if (persistent_.show_jp_text && persistent_.show_en_subs) {
+            persistent_.show_jp_text = true;
+            persistent_.show_en_subs = false;
+            toast_text_ = "Subtitles: Japanese only";
+        } else if (persistent_.show_jp_text && !persistent_.show_en_subs) {
+            persistent_.show_jp_text = false;
+            persistent_.show_en_subs = true;
+            toast_text_ = "Subtitles: English only";
+        } else {
+            persistent_.show_jp_text = true;
+            persistent_.show_en_subs = true;
+            toast_text_ = "Subtitles: JP + EN";
+        }
+        toast_timer_ = 1.3f;
+        storage_.save_persistent(persistent_);
+        refresh_wrapped_text();
+    }
     else if (action == "toggle_jp") {
         persistent_.show_jp_text = !persistent_.show_jp_text;
         storage_.save_persistent(persistent_);
@@ -1170,10 +1186,14 @@ void GameApp::render_hud() {
     renderer_.draw_rect(34.0f * s, top_y + bar_h * 0.5f - 2.5f * s, 5.0f * s, 5.0f * s, kAmber, 0.0f);
     emit_text(scene_label, 46.0f * s, top_y + bar_h * 0.5f + px * 0.34f, FontStyle::SansMedium, px, kTextMuted, true, 0.4f * s);
 
-    // Top-right UNIFIED frosted glass dock strip (replaces clunky row of 7 boxy pills!)
+    // Top-right UNIFIED frosted glass dock strip
+    std::string lang_label = (persistent_.show_jp_text && persistent_.show_en_subs)
+                                 ? "JP+EN"
+                                 : (persistent_.show_jp_text ? "JP" : (persistent_.show_en_subs ? "EN" : "OFF"));
+    bool lang_active = persistent_.show_jp_text || persistent_.show_en_subs;
     struct Seg { const char* id; std::string label; const char* act; float w; bool active; Color dot; };
     std::vector<Seg> segs = {
-        {"hud_en", persistent_.show_en_subs ? "EN" : "JP", "toggle_en", 62.0f * s, persistent_.show_en_subs, kAmber},
+        {"hud_en", lang_label, "cycle_lang", 82.0f * s, lang_active, kAmber},
         {"hud_auto", "AUTO", "toggle_auto", 68.0f * s, auto_mode_, kTeal},
         {"hud_skip", "SKIP", "toggle_skip", 64.0f * s, skip_mode_, kAmber},
         {"hud_log", "LOG", "open_backlog", 58.0f * s, overlay_ == Overlay::Backlog, kAmber},
