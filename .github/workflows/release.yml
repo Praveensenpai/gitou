@@ -25,9 +25,9 @@ jobs:
             build-essential cmake ninja-build pkg-config curl \
             libfreetype-dev libgl-dev libegl-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
-            libxi-dev libxfixes-dev libxkbcommon-dev \
+            libxi-dev libxfixes-dev libxkbcommon-dev libxss-dev libxtst-dev \
             libwayland-dev wayland-protocols libdrm-dev libgbm-dev \
-            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev
 
       - name: Cache SDL3 3.4.22
         id: cache-sdl3
