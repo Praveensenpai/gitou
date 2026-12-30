@@ -12,16 +12,37 @@ namespace vn {
 
 namespace {
 
-constexpr Color kBgDark = {0.04f, 0.06f, 0.09f, 0.92f};
-constexpr Color kPanel = {0.05f, 0.08f, 0.12f, 0.91f};
-constexpr Color kPanelHover = {0.11f, 0.16f, 0.22f, 0.96f};
-constexpr Color kBorder = {0.38f, 0.48f, 0.56f, 0.45f};
-constexpr Color kBorderAmber = {0.90f, 0.66f, 0.32f, 0.88f};
-constexpr Color kTextMain = {0.94f, 0.93f, 0.89f, 1.0f};
-constexpr Color kTextDim = {0.70f, 0.75f, 0.80f, 0.90f};
-constexpr Color kAmber = {0.93f, 0.70f, 0.36f, 1.0f};
-constexpr Color kAmberSoft = {0.93f, 0.70f, 0.36f, 0.20f};
-constexpr Color kTealSoft = {0.22f, 0.42f, 0.48f, 0.35f};
+constexpr Color kTextMain = {0.96f, 0.94f, 0.90f, 1.0f};
+constexpr Color kTextMuted = {0.72f, 0.77f, 0.82f, 0.92f};
+constexpr Color kAmber = {0.95f, 0.72f, 0.36f, 1.0f};
+constexpr Color kTeal = {0.42f, 0.82f, 0.78f, 1.0f};
+constexpr Color kCoral = {0.92f, 0.45f, 0.45f, 1.0f};
+constexpr Color kHairline = {0.58f, 0.68f, 0.76f, 0.22f};
+
+float lerp_f(float a, float b, float t) { return a + (b - a) * t; }
+
+Color lerp_col(Color a, Color b, float t) {
+    return {
+        lerp_f(a.r, b.r, t),
+        lerp_f(a.g, b.g, t),
+        lerp_f(a.b, b.b, t),
+        lerp_f(a.a, b.a, t),
+    };
+}
+
+float ease_out_cubic(float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    float inv = 1.0f - t;
+    return 1.0f - inv * inv * inv;
+}
+
+float ease_out_back(float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float c1 = 1.45f;
+    const float c3 = c1 + 1.0f;
+    float p = t - 1.0f;
+    return 1.0f + c3 * p * p * p + c1 * p * p;
+}
 
 int count_wrapped_cps(const std::vector<WrappedLine>& lines) {
     int total = 0;
@@ -34,6 +55,23 @@ int count_wrapped_cps(const std::vector<WrappedLine>& lines) {
 } // namespace
 
 GameApp::GameApp(const std::string& base_dir) : base_dir_(base_dir) {}
+
+float GameApp::ui_scale() const {
+    return std::clamp(static_cast<float>(renderer_.height()) / 720.0f, 0.85f, 2.25f);
+}
+
+ButtonAnim& GameApp::get_anim(const std::string& id) {
+    return anims_[id];
+}
+
+void GameApp::spawn_ripple(float x, float y, float max_r, Color col) {
+    ripples_.push_back({x, y, 0.0f, 0.44f, max_r, col});
+    if (ripples_.size() > 12) ripples_.erase(ripples_.begin());
+}
+
+void GameApp::trigger_ripple_at(float x, float y) {
+    spawn_ripple(x, y, 120.0f * ui_scale(), {0.96f, 0.74f, 0.38f, 0.65f});
+}
 
 bool GameApp::init(bool headless_audio, std::string& err_out) {
     std::string script_path = (fs::path(base_dir_) / "data/story.vn").string();
@@ -48,8 +86,9 @@ bool GameApp::init(bool headless_audio, std::string& err_out) {
     }
 
     const std::string serif = "/usr/share/fonts/noto-cjk/NotoSerifCJK-Regular.ttc";
-    const std::string sans = "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc";
-    if (!text_.init(serif, sans, err_out)) {
+    const std::string serif_bold = "/usr/share/fonts/noto-cjk/NotoSerifCJK-SemiBold.ttc";
+    const std::string sans_med = "/usr/share/fonts/noto-cjk/NotoSansCJK-Medium.ttc";
+    if (!text_.init(serif, serif_bold, sans_med, err_out)) {
         return false;
     }
 
@@ -64,7 +103,6 @@ bool GameApp::init(bool headless_audio, std::string& err_out) {
         }
     }
 
-    // Preload title texture
     renderer_.load_texture((fs::path(base_dir_) / "assets/bg/title.png").string());
     return true;
 }
@@ -77,6 +115,13 @@ void GameApp::on_resize(int w, int h) {
 void GameApp::on_mouse_move(float x, float y) {
     mouse_x_ = x;
     mouse_y_ = y;
+}
+
+void GameApp::set_overlay(Overlay ov) {
+    if (ov != overlay_) {
+        overlay_ = ov;
+        if (ov != Overlay::None) overlay_anim_ = 0.0f;
+    }
 }
 
 void GameApp::sync_audio_volumes() {
@@ -93,7 +138,6 @@ void GameApp::apply_fullscreen() {
 
 void GameApp::set_en_subs(bool on) {
     persistent_.show_en_subs = on;
-    // If EN is turned off while JP is off, reveal JP automatically so dialogue stays readable
     if (!persistent_.show_en_subs && !persistent_.show_jp_text) {
         persistent_.show_jp_text = true;
     }
@@ -107,6 +151,7 @@ void GameApp::start_new_game() {
     bg_mix_ = 0.0f;
     mode_ = AppMode::Playing;
     overlay_ = Overlay::None;
+    overlay_anim_ = 0.0f;
     auto_mode_ = false;
     skip_mode_ = false;
     backlog_scroll_ = 0.0f;
@@ -187,7 +232,6 @@ void GameApp::step_until_interactive() {
         } else if (n.kind == NodeKind::Filter) {
             state_.current_filter = n.arg1;
             if (!n.arg2.empty()) {
-                // Inline @set / @add statements encoded in arg2
                 std::size_t start = 0;
                 while (start <= n.arg2.size()) {
                     std::size_t semi = n.arg2.find(';', start);
@@ -254,11 +298,13 @@ void GameApp::enter_current_node() {
         skip_mode_ = false;
         auto_mode_ = false;
         line_revealed_ = true;
+        choice_anim_ = 0.0f;
         return;
     }
     active_speaker_ = n.speaker;
     active_line_id_ = n.id;
     active_voice_rel_ = n.voice_file;
+    dialogue_anim_ = 0.0f;
     refresh_wrapped_text();
     reveal_en_ = (persistent_.text_cps <= 0.1f) ? static_cast<float>(total_en_cps_) : 0.0f;
     reveal_jp_ = (persistent_.text_cps <= 0.1f) ? static_cast<float>(total_jp_cps_) : 0.0f;
@@ -287,14 +333,16 @@ void GameApp::refresh_wrapped_text() {
         return;
     }
     const auto& n = script_.node(static_cast<std::size_t>(state_.node_index));
-    if (n.kind != NodeKind::Say && n.kind != NodeKind::Narrate) {
-        return;
-    }
+    if (n.kind != NodeKind::Say && n.kind != NodeKind::Narrate) return;
+
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
-    float box_w = std::min(vw - 88.0f, 1140.0f);
-    float max_tw = box_w - 72.0f;
-    int en_px = std::clamp(renderer_.height() / 28, 20, 28);
-    int jp_px = persistent_.show_en_subs ? std::clamp(renderer_.height() / 36, 16, 21) : std::clamp(renderer_.height() / 27, 21, 29);
+    float box_w = std::min(vw - 96.0f * s, 1120.0f * s);
+    float max_tw = box_w - 84.0f * s;
+    int en_px = static_cast<int>(std::round(23.0f * s));
+    int jp_px = persistent_.show_en_subs
+                    ? static_cast<int>(std::round(17.5f * s))
+                    : static_cast<int>(std::round(24.0f * s));
 
     wrapped_en_ = text_.wrap_text(n.en_text, FontStyle::Serif, en_px, max_tw);
     wrapped_jp_ = text_.wrap_text(n.jp_text, FontStyle::Serif, jp_px, max_tw);
@@ -308,9 +356,7 @@ std::vector<ChoiceOption> GameApp::visible_choices() const {
     const auto& n = script_.node(static_cast<std::size_t>(state_.node_index));
     if (n.kind != NodeKind::Choice) return out;
     for (const auto& opt : n.choices) {
-        if (Script::eval_condition(opt.condition, state_.vars)) {
-            out.push_back(opt);
-        }
+        if (Script::eval_condition(opt.condition, state_.vars)) out.push_back(opt);
     }
     return out;
 }
@@ -330,9 +376,9 @@ void GameApp::choose_option(int visible_idx) {
 
 void GameApp::on_wheel(float y) {
     if (overlay_ == Overlay::Backlog) {
-        backlog_scroll_ = std::max(0.0f, backlog_scroll_ + y * 48.0f);
+        backlog_scroll_ = std::max(0.0f, backlog_scroll_ + y * 56.0f * ui_scale());
     } else if (mode_ == AppMode::Playing && overlay_ == Overlay::None && y > 0.2f) {
-        overlay_ = Overlay::Backlog;
+        set_overlay(Overlay::Backlog);
         backlog_scroll_ = 0.0f;
     }
 }
@@ -341,16 +387,37 @@ void GameApp::on_mouse_down(float x, float y, int button) {
     mouse_x_ = x;
     mouse_y_ = y;
     if (button != SDL_BUTTON_LEFT) return;
+    mouse_down_ = true;
 
     for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
         if (x >= it->x && x <= it->x + it->w && y >= it->y && y <= it->y + it->h) {
-            handle_action(it->action);
+            pressed_id_ = it->anim_id;
+            get_anim(it->anim_id).flash = 1.0f;
+            spawn_ripple(x, y, std::max(it->w, it->h) * 0.95f, {0.96f, 0.74f, 0.38f, 0.45f});
             return;
         }
     }
 
     if (mode_ == AppMode::Playing && overlay_ == Overlay::None) {
+        spawn_ripple(x, y, 64.0f * ui_scale(), {0.92f, 0.72f, 0.40f, 0.28f});
         advance_line();
+    }
+}
+
+void GameApp::on_mouse_up(float x, float y, int button) {
+    mouse_x_ = x;
+    mouse_y_ = y;
+    if (button != SDL_BUTTON_LEFT) return;
+    mouse_down_ = false;
+    std::string pid = pressed_id_;
+    pressed_id_.clear();
+
+    if (pid.empty()) return;
+    for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
+        if (it->anim_id == pid && x >= it->x && x <= it->x + it->w && y >= it->y && y <= it->y + it->h) {
+            handle_action(it->action, x, y);
+            return;
+        }
     }
 }
 
@@ -370,19 +437,15 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         return;
     }
     if (sdl_key == SDLK_ESCAPE) {
-        if (overlay_ != Overlay::None) {
-            overlay_ = Overlay::None;
-        } else if (mode_ == AppMode::Playing) {
-            overlay_ = Overlay::Pause;
-        } else if (mode_ == AppMode::Title) {
-            quit_ = true;
-        }
+        if (overlay_ != Overlay::None) set_overlay(Overlay::None);
+        else if (mode_ == AppMode::Playing) set_overlay(Overlay::Pause);
+        else if (mode_ == AppMode::Title) quit_ = true;
         return;
     }
 
     if (mode_ == AppMode::Title) {
-        if (sdl_key == SDLK_RETURN || sdl_key == SDLK_SPACE) {
-            if (overlay_ == Overlay::None) start_new_game();
+        if ((sdl_key == SDLK_RETURN || sdl_key == SDLK_SPACE) && overlay_ == Overlay::None) {
+            start_new_game();
         }
         return;
     }
@@ -396,7 +459,6 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         return;
     }
 
-    // Playing hotkeys
     if (sdl_key == SDLK_U) {
         set_en_subs(!persistent_.show_en_subs);
         toast_text_ = persistent_.show_en_subs ? "English subtitles: ON" : "English subtitles: OFF";
@@ -408,12 +470,12 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         return;
     }
     if (sdl_key == SDLK_L) {
-        overlay_ = (overlay_ == Overlay::Backlog) ? Overlay::None : Overlay::Backlog;
+        set_overlay(overlay_ == Overlay::Backlog ? Overlay::None : Overlay::Backlog);
         backlog_scroll_ = 0.0f;
         return;
     }
     if (sdl_key == SDLK_S && !ctrl_held) {
-        overlay_ = (overlay_ == Overlay::Save) ? Overlay::None : Overlay::Save;
+        set_overlay(overlay_ == Overlay::Save ? Overlay::None : Overlay::Save);
         return;
     }
     if (sdl_key == SDLK_F5) {
@@ -425,7 +487,7 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
     }
     if (sdl_key == SDLK_F9) {
         if (storage_.load_slot(0, state_, script_, true)) {
-            overlay_ = Overlay::None;
+            set_overlay(Overlay::None);
             if (audio_ok_) audio_.set_ambient(state_.current_ambient);
             enter_current_node();
             toast_text_ = "Quick loaded";
@@ -455,19 +517,19 @@ void GameApp::on_key_down(int sdl_key, bool ctrl_held) {
         }
         return;
     }
-
     if (sdl_key == SDLK_SPACE || sdl_key == SDLK_RETURN) {
         auto_mode_ = false;
         advance_line();
     }
 }
 
-void GameApp::handle_action(const std::string& action) {
-    if (audio_ok_ && action != "noop") audio_.play_sfx("tick");
+void GameApp::handle_action(const std::string& action, float click_x, float click_y) {
+    (void)click_x;
+    (void)click_y;
+    if (audio_ok_ && action != "noop") audio_.play_sfx("select");
 
-    if (action == "new_game") {
-        start_new_game();
-    } else if (action == "continue") {
+    if (action == "new_game") start_new_game();
+    else if (action == "continue") {
         bool q = false;
         int idx = storage_.latest_slot_index(q);
         if (idx >= 0 && storage_.load_slot(idx, state_, script_, q)) {
@@ -476,31 +538,21 @@ void GameApp::handle_action(const std::string& action) {
             if (audio_ok_) audio_.set_ambient(state_.current_ambient);
             enter_current_node();
         }
-    } else if (action == "open_load") {
-        overlay_ = Overlay::Load;
-    } else if (action == "open_save") {
-        overlay_ = Overlay::Save;
-    } else if (action == "open_backlog") {
-        overlay_ = Overlay::Backlog;
-        backlog_scroll_ = 0.0f;
-    } else if (action == "open_settings") {
-        overlay_ = Overlay::Settings;
-    } else if (action == "open_endings") {
-        overlay_ = Overlay::Endings;
-    } else if (action == "open_pause") {
-        overlay_ = Overlay::Pause;
-    } else if (action == "close_overlay") {
-        overlay_ = Overlay::None;
-    } else if (action == "to_title") {
+    } else if (action == "open_load") set_overlay(Overlay::Load);
+    else if (action == "open_save") set_overlay(Overlay::Save);
+    else if (action == "open_backlog") { set_overlay(Overlay::Backlog); backlog_scroll_ = 0.0f; }
+    else if (action == "open_settings") set_overlay(Overlay::Settings);
+    else if (action == "open_endings") set_overlay(Overlay::Endings);
+    else if (action == "open_pause") set_overlay(Overlay::Pause);
+    else if (action == "close_overlay") set_overlay(Overlay::None);
+    else if (action == "to_title") {
         mode_ = AppMode::Title;
         overlay_ = Overlay::None;
         audio_.stop_voice();
         if (audio_ok_) audio_.set_ambient("title");
-    } else if (action == "quit") {
-        quit_ = true;
-    } else if (action == "toggle_en") {
-        set_en_subs(!persistent_.show_en_subs);
-    } else if (action == "toggle_jp") {
+    } else if (action == "quit") quit_ = true;
+    else if (action == "toggle_en") set_en_subs(!persistent_.show_en_subs);
+    else if (action == "toggle_jp") {
         persistent_.show_jp_text = !persistent_.show_jp_text;
         storage_.save_persistent(persistent_);
         refresh_wrapped_text();
@@ -521,9 +573,8 @@ void GameApp::handle_action(const std::string& action) {
         persistent_.fullscreen = !persistent_.fullscreen;
         apply_fullscreen();
         storage_.save_persistent(persistent_);
-    } else if (action == "replay_voice") {
-        play_voice_file(active_voice_rel_);
-    } else if (action == "speed_down") {
+    } else if (action == "replay_voice") play_voice_file(active_voice_rel_);
+    else if (action == "speed_down") {
         persistent_.text_cps = std::max(18.0f, persistent_.text_cps - 12.0f);
         storage_.save_persistent(persistent_);
     } else if (action == "speed_up") {
@@ -568,28 +619,70 @@ void GameApp::handle_action(const std::string& action) {
 
 void GameApp::update(float dt) {
     dt = std::clamp(dt, 0.0f, 0.05f);
+    last_dt_ = dt;
     time_sec_ += dt;
 
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    float tx = (mouse_x_ / std::max(1.0f, vw)) * 2.0f - 1.0f;
-    float ty = (mouse_y_ / std::max(1.0f, vh)) * 2.0f - 1.0f;
-    parallax_x_ += (tx - parallax_x_) * std::min(1.0f, dt * 3.0f);
-    parallax_y_ += (ty - parallax_y_) * std::min(1.0f, dt * 3.0f);
+    if (mouse_x_ >= 0.0f && mouse_y_ >= 0.0f) {
+        float tx = (mouse_x_ / std::max(1.0f, vw)) * 2.0f - 1.0f;
+        float ty = (mouse_y_ / std::max(1.0f, vh)) * 2.0f - 1.0f;
+        parallax_x_ += (tx - parallax_x_) * std::min(1.0f, dt * 3.4f);
+        parallax_y_ += (ty - parallax_y_) * std::min(1.0f, dt * 3.4f);
+    }
 
     if (bg_mix_ < 1.0f) bg_mix_ = std::min(1.0f, bg_mix_ + dt * 1.9f);
     if (shake_timer_ > 0.0f) shake_timer_ = std::max(0.0f, shake_timer_ - dt);
     if (flash_alpha_ > 0.0f) flash_alpha_ = std::max(0.0f, flash_alpha_ - dt * 1.8f);
     if (toast_timer_ > 0.0f) toast_timer_ = std::max(0.0f, toast_timer_ - dt);
+    if (overlay_ != Overlay::None && overlay_anim_ < 1.0f) {
+        overlay_anim_ = std::min(1.0f, overlay_anim_ + dt * 4.8f);
+    }
+    choice_anim_ = std::min(1.0f, choice_anim_ + dt * 2.6f);
+    dialogue_anim_ = std::min(1.0f, dialogue_anim_ + dt * 3.8f);
+
+    // Update hover hit from previous frame's registered buttons
+    hovered_id_.clear();
+    for (auto it = buttons_.rbegin(); it != buttons_.rend(); ++it) {
+        if (is_hit(it->x, it->y, it->w, it->h)) {
+            hovered_id_ = it->anim_id;
+            break;
+        }
+    }
+    if (!hovered_id_.empty() && hovered_id_ != prev_hovered_id_) {
+        if (audio_ok_) audio_.play_sfx("tick");
+        get_anim(hovered_id_).shimmer = -0.25f;
+    }
+    prev_hovered_id_ = hovered_id_;
+
+    // Update all spring/damped button animations
+    for (auto& [id, a] : anims_) {
+        bool hov = (id == hovered_id_);
+        bool prs = (id == pressed_id_ && mouse_down_);
+        float h_rate = hov ? 14.0f : 9.0f;
+        a.hover += ((hov ? 1.0f : 0.0f) - a.hover) * std::min(1.0f, dt * h_rate);
+        a.press += ((prs ? 1.0f : 0.0f) - a.press) * std::min(1.0f, dt * 24.0f);
+        a.flash = std::max(0.0f, a.flash - dt * 3.2f);
+        if (hov) {
+            a.shimmer += dt * 1.45f;
+            if (a.shimmer > 1.85f) a.shimmer = -0.3f;
+        } else {
+            a.shimmer = -0.35f;
+        }
+    }
+
+    // Update click ripples
+    for (auto it = ripples_.begin(); it != ripples_.end();) {
+        it->age += dt;
+        if (it->age >= it->max_age) it = ripples_.erase(it);
+        else ++it;
+    }
 
     for (auto it = state_.chars.begin(); it != state_.chars.end();) {
         float diff = it->target_alpha - it->alpha;
-        it->alpha += diff * std::min(1.0f, dt * 5.0f);
-        if (it->target_alpha <= 0.01f && it->alpha < 0.02f) {
-            it = state_.chars.erase(it);
-        } else {
-            ++it;
-        }
+        it->alpha += diff * std::min(1.0f, dt * 5.2f);
+        if (it->target_alpha <= 0.01f && it->alpha < 0.02f) it = state_.chars.erase(it);
+        else ++it;
     }
 
     if (mode_ != AppMode::Playing || overlay_ != Overlay::None) return;
@@ -603,9 +696,7 @@ void GameApp::update(float dt) {
         reveal_jp_ = std::min(static_cast<float>(total_jp_cps_), reveal_jp_ + cps * 0.72f * dt);
         bool en_done = !persistent_.show_en_subs || (reveal_en_ >= static_cast<float>(total_en_cps_));
         bool jp_done = !persistent_.show_jp_text || (reveal_jp_ >= static_cast<float>(total_jp_cps_));
-        if (en_done && jp_done) {
-            line_revealed_ = true;
-        }
+        if (en_done && jp_done) line_revealed_ = true;
     } else {
         if (skip_mode_) {
             skip_timer_ += dt;
@@ -641,30 +732,153 @@ bool GameApp::is_hit(float x, float y, float w, float h) const {
     return mouse_x_ >= x && mouse_x_ <= x + w && mouse_y_ >= y && mouse_y_ <= y + h;
 }
 
-void GameApp::draw_text(const std::string& text, float x, float y, FontStyle style, int px, Color col) {
-    text_.build_single_line_quads(text, style, px, x, y, quad_scratch_);
+void GameApp::emit_text(const std::string& text, float x, float y, FontStyle style, int px, Color col,
+                        bool shadow, float tracking) {
+    if (shadow && col.a > 0.05f) {
+        text_.build_single_line_quads(text, style, px, x, y + std::max(1.0f, 1.2f * ui_scale()), quad_scratch_, tracking);
+        renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, {0.0f, 0.0f, 0.0f, col.a * 0.52f});
+    }
+    text_.build_single_line_quads(text, style, px, x, y, quad_scratch_, tracking);
     renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, col);
 }
 
-void GameApp::draw_text_centered(const std::string& text, float cx, float y, FontStyle style, int px, Color col) {
-    float w = text_.measure_width(text, style, px);
-    draw_text(text, cx - w * 0.5f, y, style, px, col);
+void GameApp::emit_text_centered(const std::string& text, float cx, float y, FontStyle style, int px, Color col,
+                                 bool shadow, float tracking) {
+    float w = text_.measure_width(text, style, px, tracking);
+    emit_text(text, cx - w * 0.5f, y, style, px, col, shadow, tracking);
 }
 
-void GameApp::draw_button(float x, float y, float w, float h, const std::string& label,
-                          const std::string& action, FontStyle style, int font_px,
-                          bool accent, bool active) {
-    bool hov = is_hit(x, y, w, h);
-    Color fill = active ? kTealSoft : (accent ? kAmberSoft : (hov ? kPanelHover : kPanel));
-    if (hov && accent) fill = {0.93f, 0.70f, 0.36f, 0.34f};
-    Color border = (hov || accent || active) ? kBorderAmber : kBorder;
-    renderer_.draw_rect_border(x, y, w, h, fill, border, 8.0f, (hov || active) ? 1.8f : 1.2f);
-    Color tcol = (accent || active || hov) ? kTextMain : kTextDim;
-    float tw = text_.measure_width(label, style, font_px);
+void GameApp::draw_title_item(float x, float y, float w, float h, const std::string& label,
+                              const std::string& action, const std::string& id, bool primary) {
+    float s = ui_scale();
+    ButtonAnim& a = get_anim(id);
+    float h_t = ease_out_cubic(a.hover);
+    float p_t = a.press;
+    float shift = (h_t * 10.0f - p_t * 3.0f) * s;
+
+    // Smooth horizontal translucent wash on hover / primary idle breathe
+    float breathe = primary ? (0.06f + 0.04f * std::sin(time_sec_ * 2.4f)) : 0.0f;
+    float wash_a = std::max(breathe, h_t * 0.24f + a.flash * 0.20f);
+    if (wash_a > 0.005f) {
+        renderer_.draw_rect_grad_h(x, y, w, h,
+                                   {0.95f, 0.72f, 0.36f, wash_a},
+                                   {0.95f, 0.72f, 0.36f, 0.0f}, 4.0f * s);
+    }
+
+    // Animated left brass rule (grows from center vertically)
+    float bar_h = h * lerp_f(primary ? 0.52f : 0.0f, 0.82f, h_t);
+    if (bar_h > 1.0f) {
+        renderer_.draw_rect(x, y + (h - bar_h) * 0.5f, (primary ? 3.5f : 2.5f) * s, bar_h,
+                            {0.96f, 0.73f, 0.36f, lerp_f(primary ? 0.75f : 0.0f, 1.0f, h_t)}, 1.5f * s);
+    }
+
+    Color tcol = primary
+                     ? lerp_col({0.95f, 0.90f, 0.80f, 0.96f}, {1.0f, 0.96f, 0.86f, 1.0f}, h_t)
+                     : lerp_col({0.76f, 0.80f, 0.85f, 0.88f}, {0.98f, 0.95f, 0.88f, 1.0f}, h_t);
+    int px = static_cast<int>(std::round((primary ? 20.0f : 17.5f) * s));
+    float ty = y + h * 0.5f + static_cast<float>(px) * 0.34f + p_t * 1.0f * s;
+    emit_text(label, x + 16.0f * s + shift, ty, FontStyle::SansMedium, px, tcol, true, 0.8f * s);
+
+    buttons_.push_back({x, y, w, h, action, id});
+}
+
+void GameApp::draw_glass_button(float x, float y, float w, float h, const std::string& label,
+                                const std::string& action, const std::string& id,
+                                FontStyle style, int font_px, bool accent, bool active) {
+    float s = ui_scale();
+    ButtonAnim& a = get_anim(id);
+    float act_target = active ? 1.0f : 0.0f;
+    a.active += (act_target - a.active) * std::min(1.0f, last_dt_ * 12.0f);
+
+    float h_t = ease_out_cubic(a.hover);
+    float p_t = a.press;
+    float lift_y = (-1.6f * h_t + 2.0f * p_t) * s;
+
+    PanelStyle st;
+    Color base_top = accent ? Color{0.24f, 0.19f, 0.12f, 0.82f} : Color{0.08f, 0.12f, 0.17f, 0.82f};
+    Color base_bot = accent ? Color{0.15f, 0.11f, 0.07f, 0.90f} : Color{0.04f, 0.07f, 0.11f, 0.90f};
+    Color hov_top = accent ? Color{0.38f, 0.28f, 0.16f, 0.92f} : Color{0.16f, 0.22f, 0.29f, 0.92f};
+    Color hov_bot = accent ? Color{0.22f, 0.16f, 0.09f, 0.96f} : Color{0.08f, 0.12f, 0.18f, 0.96f};
+    if (a.active > 0.01f) {
+        base_top = lerp_col(base_top, {0.14f, 0.26f, 0.28f, 0.88f}, a.active);
+        base_bot = lerp_col(base_bot, {0.07f, 0.14f, 0.16f, 0.94f}, a.active);
+    }
+
+    st.fill_top = lerp_col(base_top, hov_top, h_t);
+    st.fill_bot = lerp_col(base_bot, hov_bot, h_t);
+    if (a.flash > 0.01f) {
+        st.fill_top = lerp_col(st.fill_top, {0.95f, 0.72f, 0.36f, 0.45f}, a.flash * 0.35f);
+    }
+    st.border = lerp_col(
+        accent ? Color{0.92f, 0.68f, 0.34f, 0.65f} : Color{0.46f, 0.56f, 0.64f, 0.34f},
+        Color{0.97f, 0.75f, 0.40f, 0.94f},
+        std::max(h_t, a.active * 0.85f));
+    st.highlight = {1.0f, 0.95f, 0.85f, lerp_f(0.12f, 0.26f, h_t)};
+    float idle_glow = accent ? (0.14f + 0.08f * std::sin(time_sec_ * 2.6f)) : 0.0f;
+    st.glow = {0.95f, 0.70f, 0.34f, std::max(idle_glow, h_t * 0.36f + a.flash * 0.35f)};
+    st.glow_size = 11.0f * s;
+    st.radius = 9.0f * s;
+    st.border_w = lerp_f(1.0f, 1.35f, std::max(h_t, a.active)) * s;
+    st.shimmer_pos = a.shimmer;
+    st.shimmer_alpha = h_t * 0.20f;
+
+    renderer_.draw_panel(x, y + lift_y, w, h, st);
+
+    Color tcol = lerp_col((accent || active) ? kTextMain : kTextMuted, {1.0f, 0.98f, 0.93f, 1.0f}, std::max(h_t, a.active * 0.6f));
+    float tw = text_.measure_width(label, style, font_px, 0.4f * s);
     float tx = x + (w - tw) * 0.5f;
-    float ty = y + h * 0.5f + static_cast<float>(font_px) * 0.35f;
-    draw_text(label, tx, ty, style, font_px, tcol);
-    buttons_.push_back({x, y, w, h, action});
+    float ty = y + lift_y + h * 0.5f + static_cast<float>(font_px) * 0.34f;
+    emit_text(label, tx, ty, style, font_px, tcol, true, 0.4f * s);
+
+    buttons_.push_back({x, y, w, h, action, id});
+}
+
+void GameApp::draw_toggle_switch(float x, float y, float w, float h, bool on,
+                                 const std::string& action, const std::string& id) {
+    float s = ui_scale();
+    ButtonAnim& a = get_anim(id);
+    a.active += ((on ? 1.0f : 0.0f) - a.active) * std::min(1.0f, last_dt_ * 14.0f);
+    float h_t = ease_out_cubic(a.hover);
+
+    PanelStyle track;
+    track.fill_top = lerp_col({0.09f, 0.12f, 0.16f, 0.95f}, {0.72f, 0.52f, 0.22f, 0.92f}, a.active);
+    track.fill_bot = lerp_col({0.06f, 0.08f, 0.11f, 0.95f}, {0.54f, 0.38f, 0.16f, 0.95f}, a.active);
+    track.border = lerp_col({0.42f, 0.52f, 0.60f, 0.45f}, {0.98f, 0.78f, 0.42f, 0.92f}, std::max(a.active, h_t));
+    track.glow = {0.96f, 0.72f, 0.36f, a.active * 0.22f + h_t * 0.20f};
+    track.glow_size = 9.0f * s;
+    track.radius = h * 0.5f;
+    track.border_w = 1.0f * s;
+    renderer_.draw_panel(x, y, w, h, track);
+
+    float pad = 4.0f * s;
+    float knob = h - pad * 2.0f;
+    float kx = x + pad + (w - pad * 2.0f - knob) * ease_out_cubic(a.active);
+    PanelStyle kst;
+    kst.fill_top = {0.98f, 0.96f, 0.92f, 1.0f};
+    kst.fill_bot = {0.86f, 0.83f, 0.78f, 1.0f};
+    kst.border = {0, 0, 0, 0};
+    kst.highlight = {1, 1, 1, 0.45f};
+    kst.radius = knob * 0.5f;
+    kst.border_w = 0.0f;
+    renderer_.draw_panel(kx, y + pad, knob, knob, kst);
+
+    buttons_.push_back({x, y, w, h, action, id});
+}
+
+void GameApp::render_ripples() {
+    for (const auto& r : ripples_) {
+        float t = ease_out_cubic(r.age / r.max_age);
+        float rad = lerp_f(8.0f, r.max_r, t);
+        float alpha = (1.0f - t) * (1.0f - t) * r.color.a;
+        PanelStyle st;
+        st.fill_top = {r.color.r, r.color.g, r.color.b, alpha * 0.14f};
+        st.fill_bot = st.fill_top;
+        st.border = {r.color.r, r.color.g, r.color.b, alpha};
+        st.highlight = {0, 0, 0, 0};
+        st.radius = rad;
+        st.border_w = std::max(1.0f, (1.0f - t) * 2.6f * ui_scale());
+        renderer_.draw_panel(r.x - rad, r.y - rad, rad * 2.0f, rad * 2.0f, st);
+    }
 }
 
 void GameApp::render() {
@@ -677,13 +891,9 @@ void GameApp::render() {
     const Texture2D* prev = renderer_.load_texture((fs::path(base_dir_) / "assets/bg" / (prev_bg_ + ".png")).string());
     renderer_.draw_background(cur, prev, bg_mix_, time_sec_, parallax_x_, parallax_y_, sx, sy, scene_mode_index());
 
-    if (mode_ == AppMode::Title) {
-        render_title();
-    } else if (mode_ == AppMode::Playing) {
-        render_playing();
-    } else {
-        render_ending();
-    }
+    if (mode_ == AppMode::Title) render_title();
+    else if (mode_ == AppMode::Playing) render_playing();
+    else render_ending();
 
     if (overlay_ == Overlay::Backlog) render_backlog();
     else if (overlay_ == Overlay::Save) render_save_load(true);
@@ -692,74 +902,91 @@ void GameApp::render() {
     else if (overlay_ == Overlay::Endings) render_endings_gallery();
     else if (overlay_ == Overlay::Pause) render_pause();
 
+    render_ripples();
+
     if (flash_alpha_ > 0.01f) {
         renderer_.draw_rect(0, 0, static_cast<float>(renderer_.width()), static_cast<float>(renderer_.height()),
                             {0.96f, 0.94f, 0.88f, flash_alpha_});
     }
 
     if (toast_timer_ > 0.0f && !toast_text_.empty()) {
+        float s = ui_scale();
         float vw = static_cast<float>(renderer_.width());
         float a = std::min(1.0f, toast_timer_ * 1.4f);
-        float tw = text_.measure_width(toast_text_, FontStyle::Sans, 16) + 32.0f;
+        int px = static_cast<int>(std::round(15.0f * s));
+        float tw = text_.measure_width(toast_text_, FontStyle::SansMedium, px) + 38.0f * s;
+        float th = 36.0f * s;
         float tx = vw * 0.5f - tw * 0.5f;
-        renderer_.draw_rect_border(tx, 64.0f, tw, 36.0f,
-                                   {0.05f, 0.08f, 0.12f, 0.88f * a},
-                                   {0.90f, 0.66f, 0.32f, 0.72f * a}, 8.0f, 1.2f);
-        draw_text_centered(toast_text_, vw * 0.5f, 87.5f, FontStyle::Sans, 16, {0.95f, 0.94f, 0.90f, a});
+        float ty = (68.0f - (1.0f - std::min(1.0f, toast_timer_ * 3.0f)) * 8.0f) * s;
+        PanelStyle tst;
+        tst.fill_top = {0.06f, 0.09f, 0.14f, 0.92f * a};
+        tst.fill_bot = {0.03f, 0.05f, 0.09f, 0.95f * a};
+        tst.border = {0.95f, 0.72f, 0.36f, 0.78f * a};
+        tst.glow = {0.95f, 0.72f, 0.36f, 0.25f * a};
+        tst.glow_size = 10.0f * s;
+        tst.radius = th * 0.5f;
+        tst.border_w = 1.1f * s;
+        renderer_.draw_panel(tx, ty, tw, th, tst);
+        emit_text_centered(toast_text_, vw * 0.5f, ty + th * 0.5f + px * 0.34f, FontStyle::SansMedium, px,
+                           {0.97f, 0.95f, 0.90f, a}, true);
     }
 }
 
 void GameApp::render_title() {
-    float vw = static_cast<float>(renderer_.width());
+    float s = ui_scale();
     float vh = static_cast<float>(renderer_.height());
-
-    float x = std::max(56.0f, vw * 0.065f);
+    float x = std::max(64.0f * s, static_cast<float>(renderer_.width()) * 0.068f);
     float ty = vh * 0.24f;
-    draw_text("霧ヶ岬灯台怪異記録", x, ty - 24.0f, FontStyle::Sans, 16, kAmber);
-    draw_text("第四の灯台", x, ty + 44.0f, FontStyle::Serif, std::clamp(renderer_.height() / 11, 48, 68), kTextMain);
-    draw_text("THE FOURTH BEACON", x + 2.0f, ty + 84.0f, FontStyle::Sans, 20, kTextDim);
-    renderer_.draw_rect(x, ty + 104.0f, 210.0f, 2.0f, kBorderAmber);
 
-    float by = ty + 138.0f;
-    float bw = 248.0f;
-    float bh = 46.0f;
-    draw_button(x, by, bw, bh, "NEW GAME  /  新規開始", "new_game", FontStyle::Sans, 16, true);
-    by += 56.0f;
+    emit_text("霧ヶ岬灯台怪異記録", x + 2.0f * s, ty - 28.0f * s, FontStyle::SansMedium,
+              static_cast<int>(std::round(15.0f * s)), kAmber, true, 2.2f * s);
+    emit_text("第四の灯台", x, ty + 46.0f * s, FontStyle::SerifBold,
+              static_cast<int>(std::round(64.0f * s)), kTextMain, true, 2.0f * s);
+    emit_text("THE FOURTH BEACON", x + 3.0f * s, ty + 84.0f * s, FontStyle::SansMedium,
+              static_cast<int>(std::round(17.0f * s)), kTextMuted, true, 4.2f * s);
+
+    // Tapered brass rule under title
+    renderer_.draw_rect_grad_h(x + 2.0f * s, ty + 102.0f * s, 260.0f * s, 2.0f * s,
+                               {0.96f, 0.72f, 0.36f, 0.92f}, {0.96f, 0.72f, 0.36f, 0.0f}, 1.0f);
+
+    float by = ty + 132.0f * s;
+    float bw = 310.0f * s;
+    float bh = 46.0f * s;
+    draw_title_item(x, by, bw, bh, "NEW GAME  /  新規開始", "new_game", "t_new", true); by += 52.0f * s;
     if (storage_.has_any_save()) {
-        draw_button(x, by, bw, bh, "CONTINUE  /  続きから", "continue", FontStyle::Sans, 16);
-        by += 56.0f;
+        draw_title_item(x, by, bw, bh, "CONTINUE  /  続きから", "continue", "t_cont"); by += 52.0f * s;
     }
-    draw_button(x, by, bw, bh, "LOAD  /  読込", "open_load", FontStyle::Sans, 16);
-    by += 56.0f;
-    draw_button(x, by, bw, bh, "ENDINGS  (" + std::to_string(persistent_.unlocked_endings.size()) + "/3)", "open_endings", FontStyle::Sans, 16);
-    by += 56.0f;
-    draw_button(x, by, bw, bh, "SETTINGS  /  設定", "open_settings", FontStyle::Sans, 16);
-    by += 56.0f;
-    draw_button(x, by, bw, bh, "QUIT", "quit", FontStyle::Sans, 15);
+    draw_title_item(x, by, bw, bh, "LOAD  /  読込", "open_load", "t_load"); by += 52.0f * s;
+    draw_title_item(x, by, bw, bh, "ENDINGS  (" + std::to_string(persistent_.unlocked_endings.size()) + "/3)", "open_endings", "t_end"); by += 52.0f * s;
+    draw_title_item(x, by, bw, bh, "SETTINGS  /  設定", "open_settings", "t_set"); by += 52.0f * s;
+    draw_title_item(x, by, bw, bh, "QUIT", "quit", "t_quit");
 
-    draw_text("Japanese Voice  •  Toggleable English Subtitles [U]", x, vh - 34.0f, FontStyle::Sans, 14, kTextDim);
+    emit_text("Japanese Voice  •  English Subtitles [U]", x + 2.0f * s, vh - 34.0f * s,
+              FontStyle::SansMedium, static_cast<int>(std::round(13.5f * s)),
+              {0.72f, 0.77f, 0.82f, 0.72f}, true, 0.6f * s);
 }
 
 void GameApp::render_playing() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
 
-    // Draw characters
     for (const auto& c : state_.chars) {
         std::string p = (fs::path(base_dir_) / "assets/chars" / (c.id + "_" + c.expr + ".png")).string();
         const Texture2D* tex = renderer_.load_texture(p);
         if (!tex) continue;
-        float target_h = vh * 0.86f;
+        bool is_speaking = (active_speaker_ == c.id);
+        float speak_scale = is_speaking ? 1.018f : 0.992f;
+        float target_h = vh * 0.86f * speak_scale;
         float aspect = static_cast<float>(tex->width) / static_cast<float>(std::max(1, tex->height));
         float target_w = target_h * aspect;
         float cx = vw * 0.5f;
         if (c.slot == "left") cx = vw * 0.25f;
         else if (c.slot == "right") cx = vw * 0.75f;
-        float px = cx - target_w * 0.5f - parallax_x_ * 8.0f;
-        float bob = std::sin(time_sec_ * 1.15f + (cx * 0.01f)) * 2.5f;
-        float py = vh - target_h + 24.0f + bob;
-        bool is_speaking = (active_speaker_ == c.id);
-        float bright = is_speaking ? 1.04f : 0.74f;
+        float px = cx - target_w * 0.5f - parallax_x_ * 8.0f * s;
+        float bob = std::sin(time_sec_ * 1.25f + (cx * 0.01f)) * 2.8f * s;
+        float py = vh - target_h + 24.0f * s + bob;
+        float bright = is_speaking ? 1.05f : 0.72f;
         float tint_r = (state_.current_bg == "cellar") ? 1.03f : 1.0f;
         float tint_g = (state_.current_bg == "catwalk") ? 0.96f : 0.98f;
         float tint_b = (state_.current_bg == "catwalk") ? 1.08f : 0.97f;
@@ -770,259 +997,467 @@ void GameApp::render_playing() {
 
     if (overlay_ == Overlay::None) {
         const auto& cur = script_.node(static_cast<std::size_t>(state_.node_index));
-        if (cur.kind == NodeKind::Choice) {
-            render_choices();
-        } else {
-            render_dialogue_box();
-        }
+        if (cur.kind == NodeKind::Choice) render_choices();
+        else render_dialogue_box();
     }
 }
 
 void GameApp::render_hud() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
-    // Scene badge top-left
+    int px = static_cast<int>(std::round(13.0f * s));
+    float bar_h = 34.0f * s;
+    float top_y = 16.0f * s;
+
+    // Top-left frosted scene pill
     std::string scene_label = persistent_.show_en_subs
                                   ? (script_.display_scene_jp(state_.current_scene) + "  •  " + script_.display_scene_en(state_.current_scene))
                                   : script_.display_scene_jp(state_.current_scene);
-    float sw = text_.measure_width(scene_label, FontStyle::Sans, 14) + 28.0f;
-    renderer_.draw_rect_border(20.0f, 16.0f, sw, 32.0f, kPanel, kBorder, 8.0f, 1.0f);
-    draw_text(scene_label, 34.0f, 37.0f, FontStyle::Sans, 14, kTextDim);
+    float sw = text_.measure_width(scene_label, FontStyle::SansMedium, px, 0.4f * s) + 36.0f * s;
+    PanelStyle sps;
+    sps.fill_top = {0.06f, 0.09f, 0.14f, 0.76f};
+    sps.fill_bot = {0.03f, 0.06f, 0.10f, 0.84f};
+    sps.border = {0.55f, 0.65f, 0.72f, 0.28f};
+    sps.radius = bar_h * 0.5f;
+    sps.border_w = 1.0f * s;
+    renderer_.draw_panel(20.0f * s, top_y, sw, bar_h, sps);
+    renderer_.draw_rect(34.0f * s, top_y + bar_h * 0.5f - 2.5f * s, 5.0f * s, 5.0f * s, kAmber, 2.5f * s);
+    emit_text(scene_label, 46.0f * s, top_y + bar_h * 0.5f + px * 0.34f, FontStyle::SansMedium, px, kTextMuted, true, 0.4f * s);
 
-    // Compact reader control pills top-right
-    float rx = vw - 20.0f;
-    struct Pill { const char* label; const char* act; float w; bool active; };
-    Pill pills[] = {
-        {"MENU", "open_pause", 62.0f, false},
-        {persistent_.muted ? "MUTED" : "AUDIO", "toggle_mute", 64.0f, persistent_.muted},
-        {"SAVE", "open_save", 58.0f, false},
-        {"LOG", "open_backlog", 52.0f, false},
-        {"SKIP", "toggle_skip", 56.0f, skip_mode_},
-        {"AUTO", "toggle_auto", 58.0f, auto_mode_},
-        {persistent_.show_en_subs ? "EN:ON" : "EN:OFF", "toggle_en", 72.0f, persistent_.show_en_subs},
+    // Top-right UNIFIED frosted glass dock strip (replaces clunky row of 7 boxy pills!)
+    struct Seg { const char* id; std::string label; const char* act; float w; bool active; Color dot; };
+    std::vector<Seg> segs = {
+        {"hud_en", persistent_.show_en_subs ? "EN" : "JP", "toggle_en", 62.0f * s, persistent_.show_en_subs, kAmber},
+        {"hud_auto", "AUTO", "toggle_auto", 68.0f * s, auto_mode_, kTeal},
+        {"hud_skip", "SKIP", "toggle_skip", 64.0f * s, skip_mode_, kAmber},
+        {"hud_log", "LOG", "open_backlog", 58.0f * s, overlay_ == Overlay::Backlog, kAmber},
+        {"hud_save", "SAVE", "open_save", 64.0f * s, overlay_ == Overlay::Save, kAmber},
+        {"hud_mute", persistent_.muted ? "MUTE" : "SFX", "toggle_mute", 64.0f * s, persistent_.muted, kCoral},
+        {"hud_menu", "MENU", "open_pause", 68.0f * s, overlay_ == Overlay::Pause, kAmber},
     };
-    for (const auto& p : pills) {
-        rx -= p.w;
-        draw_button(rx, 16.0f, p.w, 32.0f, p.label, p.act, FontStyle::Sans, 13, false, p.active);
-        rx -= 8.0f;
+    float total_w = 8.0f * s;
+    for (const auto& g : segs) total_w += g.w;
+    float dock_x = vw - 20.0f * s - total_w;
+
+    PanelStyle dock;
+    dock.fill_top = {0.06f, 0.10f, 0.15f, 0.78f};
+    dock.fill_bot = {0.03f, 0.06f, 0.10f, 0.88f};
+    dock.border = {0.54f, 0.65f, 0.74f, 0.28f};
+    dock.highlight = {1.0f, 0.96f, 0.88f, 0.16f};
+    dock.glow = {0.0f, 0.0f, 0.0f, 0.28f};
+    dock.glow_size = 8.0f * s;
+    dock.radius = bar_h * 0.5f;
+    dock.border_w = 1.0f * s;
+    renderer_.draw_panel(dock_x, top_y, total_w, bar_h, dock);
+
+    float cx = dock_x + 4.0f * s;
+    for (std::size_t i = 0; i < segs.size(); ++i) {
+        const auto& g = segs[i];
+        ButtonAnim& a = get_anim(g.id);
+        float h_t = ease_out_cubic(a.hover);
+        a.active += ((g.active ? 1.0f : 0.0f) - a.active) * std::min(1.0f, last_dt_ * 12.0f);
+
+        float seg_y = top_y + 3.0f * s;
+        float seg_h = bar_h - 6.0f * s;
+        float press_off = a.press * 1.2f * s;
+
+        if (h_t > 0.01f || a.active > 0.01f || a.flash > 0.01f) {
+            PanelStyle sst;
+            sst.fill_top = lerp_col({0.96f, 0.72f, 0.36f, 0.0f},
+                                    g.active ? Color{g.dot.r, g.dot.g, g.dot.b, 0.24f} : Color{0.96f, 0.72f, 0.36f, 0.20f},
+                                    std::max(h_t, a.active * 0.85f));
+            sst.fill_bot = sst.fill_top;
+            sst.border = {g.dot.r, g.dot.g, g.dot.b, std::max(h_t * 0.75f, a.active * 0.85f)};
+            sst.highlight = {1.0f, 0.96f, 0.88f, h_t * 0.18f};
+            sst.glow = {g.dot.r, g.dot.g, g.dot.b, h_t * 0.35f + a.flash * 0.35f};
+            sst.glow_size = 7.0f * s;
+            sst.radius = seg_h * 0.5f;
+            sst.border_w = 1.0f * s;
+            sst.shimmer_pos = a.shimmer;
+            sst.shimmer_alpha = h_t * 0.24f;
+            renderer_.draw_panel(cx + 1.0f * s, seg_y + press_off, g.w - 2.0f * s, seg_h, sst);
+        }
+
+        // Subtle vertical divider between unhovered segments
+        if (i > 0) {
+            renderer_.draw_rect(cx, top_y + 9.0f * s, 1.0f, bar_h - 18.0f * s, kHairline);
+        }
+
+        float dot_pulse = (g.id[4] == 'a' && g.active) ? (0.55f + 0.45f * std::sin(time_sec_ * 5.0f)) : 1.0f;
+        float tw = text_.measure_width(g.label, FontStyle::SansMedium, px, 0.5f * s);
+        float label_x = cx + (g.w - tw) * 0.5f + (g.active ? 3.5f * s : 0.0f);
+        if (g.active) {
+            renderer_.draw_rect(label_x - 9.0f * s, top_y + bar_h * 0.5f - 2.2f * s + press_off,
+                                4.4f * s, 4.4f * s, {g.dot.r, g.dot.g, g.dot.b, dot_pulse}, 2.2f * s);
+        }
+        Color tcol = lerp_col(g.active ? kTextMain : kTextMuted, {1.0f, 0.98f, 0.93f, 1.0f}, std::max(h_t, a.active * 0.6f));
+        emit_text(g.label, label_x, top_y + bar_h * 0.5f + px * 0.34f + press_off, FontStyle::SansMedium, px, tcol, true, 0.5f * s);
+        buttons_.push_back({cx, top_y, g.w, bar_h, g.act, g.id});
+        cx += g.w;
     }
 }
 
 void GameApp::render_dialogue_box() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    float box_w = std::min(vw - 88.0f, 1140.0f);
-    float box_h = (persistent_.show_en_subs && persistent_.show_jp_text) ? 210.0f : 176.0f;
-    float bx = vw * 0.5f - box_w * 0.5f;
-    float by = vh - box_h - 28.0f;
+    float slide = (1.0f - ease_out_cubic(dialogue_anim_)) * 8.0f * s;
 
-    // Speaker plate
+    float box_w = std::min(vw - 96.0f * s, 1120.0f * s);
+    float box_h = ((persistent_.show_en_subs && persistent_.show_jp_text) ? 208.0f : 172.0f) * s;
+    float bx = vw * 0.5f - box_w * 0.5f;
+    float by = vh - box_h - 28.0f * s;
+
+    // Speaker plate with warm accent bar
     const CharacterDef* ch = script_.find_character(active_speaker_);
     std::string sp_label;
     if (ch) {
-        if (persistent_.show_en_subs && persistent_.show_romaji) {
-            sp_label = ch->jp_name + "  " + ch->romaji;
-        } else {
-            sp_label = ch->jp_name;
-        }
+        sp_label = (persistent_.show_en_subs && persistent_.show_romaji)
+                       ? (ch->jp_name + "   " + ch->romaji)
+                       : ch->jp_name;
     }
     if (!sp_label.empty()) {
-        float sp_w = std::max(180.0f, text_.measure_width(sp_label, FontStyle::Sans, 18) + 40.0f);
-        renderer_.draw_rect_border(bx + 18.0f, by - 36.0f, sp_w, 42.0f,
-                                   {0.06f, 0.09f, 0.14f, 0.94f}, kBorderAmber, 8.0f, 1.5f);
-        draw_text(sp_label, bx + 38.0f, by - 9.0f, FontStyle::Sans, 18, kAmber);
+        int sp_px = static_cast<int>(std::round(17.0f * s));
+        float sp_w = std::max(185.0f * s, text_.measure_width(sp_label, FontStyle::SansMedium, sp_px, 0.5f * s) + 48.0f * s);
+        float sp_h = 40.0f * s;
+        PanelStyle sps;
+        sps.fill_top = {0.09f, 0.13f, 0.18f, 0.94f};
+        sps.fill_bot = {0.05f, 0.08f, 0.12f, 0.96f};
+        sps.border = {0.95f, 0.72f, 0.36f, 0.72f};
+        sps.highlight = {1.0f, 0.95f, 0.85f, 0.20f};
+        sps.glow = {0.95f, 0.72f, 0.36f, 0.18f};
+        sps.glow_size = 9.0f * s;
+        sps.radius = 9.0f * s;
+        sps.border_w = 1.1f * s;
+        renderer_.draw_panel(bx + 20.0f * s, by - 32.0f * s, sp_w, sp_h, sps);
+        renderer_.draw_rect(bx + 29.0f * s, by - 22.0f * s, 3.0f * s, 20.0f * s, kAmber, 1.5f * s);
+        emit_text(sp_label, bx + 42.0f * s, by - 6.0f * s, FontStyle::SansMedium, sp_px, kAmber, true, 0.5f * s);
     }
 
-    // Main glass dialogue box
-    renderer_.draw_rect_border(bx, by, box_w, box_h, kPanel, kBorder, 12.0f, 1.4f);
+    // Main frosted midnight dialogue panel
+    PanelStyle bps;
+    bps.fill_top = {0.05f, 0.08f, 0.13f, 0.86f};
+    bps.fill_bot = {0.03f, 0.05f, 0.09f, 0.94f};
+    bps.border = {0.50f, 0.60f, 0.68f, 0.34f};
+    bps.highlight = {1.0f, 0.95f, 0.88f, 0.14f};
+    bps.glow = {0.0f, 0.0f, 0.0f, 0.40f};
+    bps.glow_size = 16.0f * s;
+    bps.radius = 14.0f * s;
+    bps.border_w = 1.1f * s;
+    renderer_.draw_panel(bx, by, box_w, box_h, bps);
 
-    float tx = bx + 36.0f;
-    float ty = by + 48.0f;
+    // Subtle brass hairline top accent
+    renderer_.draw_rect_grad_h(bx + 24.0f * s, by + 1.0f, box_w * 0.45f, 1.5f * s,
+                               {0.96f, 0.72f, 0.36f, 0.55f}, {0.96f, 0.72f, 0.36f, 0.0f}, 0.5f);
 
+    float tx = bx + 40.0f * s;
+    float ty = by + 50.0f * s + slide * 0.4f;
     bool show_en = persistent_.show_en_subs;
     bool show_jp = persistent_.show_jp_text;
 
     if (show_jp && show_en) {
-        int jp_px = std::clamp(renderer_.height() / 36, 16, 21);
-        int en_px = std::clamp(renderer_.height() / 28, 20, 28);
-        text_.build_quads(wrapped_jp_, FontStyle::Serif, jp_px, tx, ty - 6.0f,
-                          static_cast<float>(jp_px) * 1.38f, static_cast<int>(reveal_jp_), quad_scratch_);
-        renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, kAmber);
-        float en_y = ty + static_cast<float>(std::max<std::size_t>(1, wrapped_jp_.size())) * static_cast<float>(jp_px) * 1.35f + 12.0f;
-        text_.build_quads(wrapped_en_, FontStyle::Serif, en_px, tx, en_y,
-                          static_cast<float>(en_px) * 1.42f, static_cast<int>(reveal_en_), quad_scratch_);
+        int jp_px = static_cast<int>(std::round(17.5f * s));
+        int en_px = static_cast<int>(std::round(23.0f * s));
+        text_.build_quads(wrapped_jp_, FontStyle::Serif, jp_px, tx, ty - 6.0f * s, jp_px * 1.40f, reveal_jp_, quad_scratch_);
+        renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, {0.95f, 0.76f, 0.44f, 0.96f});
+        float en_y = ty + static_cast<float>(std::max<std::size_t>(1, wrapped_jp_.size())) * jp_px * 1.38f + 12.0f * s;
+        text_.build_quads(wrapped_en_, FontStyle::Serif, en_px, tx, en_y, en_px * 1.45f, reveal_en_, quad_scratch_);
         renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, kTextMain);
     } else if (show_en) {
-        int en_px = std::clamp(renderer_.height() / 28, 20, 28);
-        text_.build_quads(wrapped_en_, FontStyle::Serif, en_px, tx, ty,
-                          static_cast<float>(en_px) * 1.48f, static_cast<int>(reveal_en_), quad_scratch_);
+        int en_px = static_cast<int>(std::round(23.0f * s));
+        text_.build_quads(wrapped_en_, FontStyle::Serif, en_px, tx, ty + 4.0f * s, en_px * 1.48f, reveal_en_, quad_scratch_);
         renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, kTextMain);
     } else if (show_jp) {
-        int jp_px = std::clamp(renderer_.height() / 27, 21, 29);
-        text_.build_quads(wrapped_jp_, FontStyle::Serif, jp_px, tx, ty,
-                          static_cast<float>(jp_px) * 1.50f, static_cast<int>(reveal_jp_), quad_scratch_);
+        int jp_px = static_cast<int>(std::round(24.0f * s));
+        text_.build_quads(wrapped_jp_, FontStyle::Serif, jp_px, tx, ty + 4.0f * s, jp_px * 1.52f, reveal_jp_, quad_scratch_);
         renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, kTextMain);
     } else {
-        draw_text("VOICE ONLY  —  Press [U] for subtitles", tx, ty + 16.0f, FontStyle::Sans, 16, kTextDim);
+        emit_text("VOICE ONLY  —  Press [U] for subtitles", tx, ty + 18.0f * s, FontStyle::SansMedium,
+                  static_cast<int>(std::round(15.0f * s)), kTextMuted, true);
     }
 
-    // Voice replay pill + speaking pulse bottom-right of dialogue box
+    // Animated voice equalizer bars + REPLAY button
     bool speaking = audio_ok_ && audio_.is_voice_playing();
-    draw_button(bx + box_w - 118.0f, by + box_h - 38.0f, 82.0f, 26.0f,
-                speaking ? "VOICE *" : "REPLAY", "replay_voice", FontStyle::Sans, 12, false, speaking);
+    if (speaking) {
+        float ex = bx + box_w - 154.0f * s;
+        float ey = by + box_h - 24.0f * s;
+        for (int b = 0; b < 4; ++b) {
+            float h_bar = (5.0f + 9.0f * std::abs(std::sin(time_sec_ * (7.5f + b * 2.1f) + b))) * s;
+            renderer_.draw_rect(ex + b * 5.0f * s, ey - h_bar * 0.5f, 3.0f * s, h_bar, kAmber, 1.5f * s);
+        }
+    }
+    draw_glass_button(bx + box_w - 126.0f * s, by + box_h - 40.0f * s, 84.0f * s, 27.0f * s,
+                      "REPLAY", "replay_voice", "dlg_replay", FontStyle::SansMedium,
+                      static_cast<int>(std::round(12.0f * s)), false, speaking);
 
-    // Blinking advance indicator
+    // Breathing diamond advance marker
     if (line_revealed_) {
-        float pulse = 0.45f + 0.55f * std::sin(time_sec_ * 5.2f);
-        float ax = bx + box_w - 26.0f;
-        float ay = by + box_h - 25.0f + std::sin(time_sec_ * 5.2f) * 2.5f;
-        renderer_.draw_rect(ax, ay, 8.0f, 8.0f, {0.93f, 0.70f, 0.36f, pulse}, 2.0f);
+        float pulse = 0.45f + 0.55f * std::sin(time_sec_ * 4.8f);
+        float ax = bx + box_w - 28.0f * s;
+        float ay = by + box_h - 30.0f * s + std::sin(time_sec_ * 4.8f) * 3.0f * s;
+        renderer_.draw_rect(ax, ay, 8.0f * s, 8.0f * s, {0.95f, 0.72f, 0.36f, pulse}, 2.0f * s);
     }
 }
 
 void GameApp::render_choices() {
+    float s = ui_scale();
     auto opts = visible_choices();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    float cw = std::min(vw - 160.0f, 820.0f);
-    float ch = 64.0f;
-    float gap = 16.0f;
+    float cw = std::min(vw - 160.0f * s, 840.0f * s);
+    float ch = 64.0f * s;
+    float gap = 16.0f * s;
     float total_h = static_cast<float>(opts.size()) * ch + static_cast<float>(std::max<std::size_t>(0, opts.size() - 1)) * gap;
-    float sy = vh * 0.50f - total_h * 0.5f;
+    float sy = vh * 0.48f - total_h * 0.5f;
     float cx = vw * 0.5f - cw * 0.5f;
 
     for (std::size_t i = 0; i < opts.size(); ++i) {
         const auto& opt = opts[i];
-        std::string label = std::to_string(i + 1) + ".  ";
-        if (persistent_.show_en_subs) {
-            label += opt.en_text;
-        } else {
-            label += opt.jp_text;
-        }
-        draw_button(cx, sy + static_cast<float>(i) * (ch + gap), cw, ch, label,
-                    "choice:" + std::to_string(i), FontStyle::Serif, 20, false, false);
+        std::string id = "ch_" + std::to_string(i);
+        ButtonAnim& a = get_anim(id);
+        float h_t = ease_out_cubic(a.hover);
+
+        // Staggered elastic entrance
+        float enter_raw = std::clamp((choice_anim_ - static_cast<float>(i) * 0.14f) / 0.65f, 0.0f, 1.0f);
+        float enter_e = ease_out_back(enter_raw);
+        float enter_x = (1.0f - enter_e) * -32.0f * s;
+        float hover_x = (h_t * 6.0f - a.press * 2.0f) * s;
+        float y = sy + static_cast<float>(i) * (ch + gap) + a.press * 2.0f * s;
+        float x = cx + enter_x + hover_x;
+        float alpha = std::clamp(enter_raw * 1.4f, 0.0f, 1.0f);
+
+        PanelStyle st;
+        st.fill_top = lerp_col({0.06f, 0.09f, 0.14f, 0.88f * alpha}, {0.16f, 0.21f, 0.27f, 0.94f * alpha}, h_t);
+        st.fill_bot = lerp_col({0.04f, 0.06f, 0.10f, 0.94f * alpha}, {0.09f, 0.13f, 0.18f, 0.96f * alpha}, h_t);
+        st.border = lerp_col({0.52f, 0.62f, 0.70f, 0.42f * alpha}, {0.97f, 0.75f, 0.38f, 0.95f * alpha}, h_t);
+        st.highlight = {1.0f, 0.95f, 0.86f, lerp_f(0.14f, 0.28f, h_t) * alpha};
+        st.glow = {0.96f, 0.72f, 0.36f, (h_t * 0.38f + a.flash * 0.35f) * alpha};
+        st.glow_size = 14.0f * s;
+        st.radius = 11.0f * s;
+        st.border_w = lerp_f(1.1f, 1.5f, h_t) * s;
+        st.shimmer_pos = a.shimmer;
+        st.shimmer_alpha = h_t * 0.22f * alpha;
+        renderer_.draw_panel(x, y, cw, ch, st);
+
+        // Left vertical brass accent stripe
+        float bar_h = ch * lerp_f(0.36f, 0.76f, h_t);
+        renderer_.draw_rect(x + 14.0f * s, y + (ch - bar_h) * 0.5f, 3.0f * s, bar_h,
+                            {0.96f, 0.73f, 0.36f, lerp_f(0.55f, 1.0f, h_t) * alpha}, 1.5f * s);
+
+        std::string idx = "0" + std::to_string(i + 1);
+        emit_text(idx, x + 28.0f * s, y + ch * 0.5f + 6.0f * s, FontStyle::SansMedium,
+                  static_cast<int>(std::round(14.0f * s)),
+                  {0.95f, 0.72f, 0.36f, lerp_f(0.75f, 1.0f, h_t) * alpha}, true);
+
+        std::string label = persistent_.show_en_subs ? opt.en_text : opt.jp_text;
+        int lpx = static_cast<int>(std::round(20.0f * s));
+        Color tcol = lerp_col({0.88f, 0.89f, 0.90f, alpha}, {1.0f, 0.97f, 0.91f, alpha}, h_t);
+        emit_text(label, x + 64.0f * s, y + ch * 0.5f + lpx * 0.34f, FontStyle::Serif, lpx, tcol, true);
+
+        buttons_.push_back({cx, sy + static_cast<float>(i) * (ch + gap), cw, ch, "choice:" + std::to_string(i), id});
     }
 }
 
 void GameApp::render_backlog() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.05f, 0.76f});
+    float oa = ease_out_cubic(overlay_anim_);
+    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.06f, 0.76f * oa});
 
-    float pw = std::min(vw - 120.0f, 960.0f);
-    float ph = vh - 120.0f;
+    float pw = std::min(vw - 120.0f * s, 960.0f * s);
+    float ph = vh - 120.0f * s;
     float px = vw * 0.5f - pw * 0.5f;
-    float py = 60.0f;
-    renderer_.draw_rect_border(px, py, pw, ph, kBgDark, kBorder, 12.0f, 1.5f);
-    draw_text("BACKLOG  /  履歴", px + 32.0f, py + 44.0f, FontStyle::Sans, 22, kAmber);
-    draw_button(px + pw - 110.0f, py + 18.0f, 84.0f, 34.0f, "CLOSE", "close_overlay", FontStyle::Sans, 14);
+    float py = 60.0f * s + (1.0f - oa) * 18.0f * s;
 
-    float y = py + ph - 32.0f + backlog_scroll_;
-    float max_log_w = pw - 178.0f;
+    PanelStyle pst;
+    pst.fill_top = {0.06f, 0.09f, 0.14f, 0.94f * oa};
+    pst.fill_bot = {0.03f, 0.05f, 0.09f, 0.97f * oa};
+    pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
+    pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
+    pst.glow_size = 22.0f * s;
+    pst.radius = 14.0f * s;
+    renderer_.draw_panel(px, py, pw, ph, pst);
+
+    emit_text("BACKLOG  /  履歴", px + 34.0f * s, py + 44.0f * s, FontStyle::SansMedium,
+              static_cast<int>(std::round(21.0f * s)), kAmber, true, 0.8f * s);
+    draw_glass_button(px + pw - 118.0f * s, py + 18.0f * s, 88.0f * s, 34.0f * s, "CLOSE",
+                      "close_overlay", "log_close", FontStyle::SansMedium, static_cast<int>(std::round(13.0f * s)));
+
+    float y = py + ph - 28.0f * s + backlog_scroll_;
+    float max_log_w = pw - 186.0f * s;
+    int bpx = static_cast<int>(std::round(17.0f * s));
     for (int i = static_cast<int>(state_.backlog.size()) - 1; i >= 0; --i) {
         const auto& e = state_.backlog[static_cast<std::size_t>(i)];
         std::string body = persistent_.show_en_subs ? e.en_text : e.jp_text;
-        auto lines = text_.wrap_text(body, FontStyle::Serif, 17, max_log_w);
-        float row_h = 46.0f + static_cast<float>(std::max<std::size_t>(1, lines.size())) * 24.0f;
+        auto lines = text_.wrap_text(body, FontStyle::Serif, bpx, max_log_w);
+        float row_h = (44.0f + static_cast<float>(std::max<std::size_t>(1, lines.size())) * 24.0f) * s;
         float top_y = y - row_h;
-        if (top_y < py + 68.0f) break;
-        if (y <= py + ph - 12.0f) {
+        if (top_y < py + 68.0f * s) break;
+        if (y <= py + ph - 10.0f * s) {
             const CharacterDef* ch = script_.find_character(e.speaker);
             std::string sp = ch ? (ch->jp_name + "  " + ch->romaji) : e.speaker;
-            draw_text(sp, px + 34.0f, top_y + 20.0f, FontStyle::Sans, 14, kAmber);
-            text_.build_quads(lines, FontStyle::Serif, 17, px + 34.0f, top_y + 44.0f, 24.0f, -1, quad_scratch_);
-            renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, kTextMain);
+            emit_text(sp, px + 36.0f * s, top_y + 20.0f * s, FontStyle::SansMedium,
+                      static_cast<int>(std::round(13.5f * s)), kAmber, true, 0.3f * s);
+            text_.build_quads(lines, FontStyle::Serif, bpx, px + 36.0f * s, top_y + 44.0f * s, 24.0f * s, -1.0f, quad_scratch_);
+            renderer_.draw_text_quads(text_.atlas_texture(), quad_scratch_, {kTextMain.r, kTextMain.g, kTextMain.b, oa});
             if (!e.voice_file.empty()) {
-                draw_button(px + pw - 116.0f, top_y + 6.0f, 82.0f, 26.0f, "PLAY",
-                            "log_play:" + e.voice_file, FontStyle::Sans, 12);
+                draw_glass_button(px + pw - 122.0f * s, top_y + 6.0f * s, 86.0f * s, 26.0f * s, "PLAY",
+                                  "log_play:" + e.voice_file, "lp_" + std::to_string(i),
+                                  FontStyle::SansMedium, static_cast<int>(std::round(12.0f * s)));
             }
-            renderer_.draw_rect(px + 34.0f, y - 4.0f, pw - 68.0f, 1.0f, {1, 1, 1, 0.08f});
+            renderer_.draw_rect(px + 36.0f * s, y - 4.0f * s, pw - 72.0f * s, 1.0f, {1, 1, 1, 0.08f * oa});
         }
-        y -= row_h + 6.0f;
+        y -= row_h + 6.0f * s;
     }
 }
 
 void GameApp::render_save_load(bool is_save) {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.05f, 0.76f});
+    float oa = ease_out_cubic(overlay_anim_);
+    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.06f, 0.76f * oa});
 
-    float pw = std::min(vw - 120.0f, 880.0f);
-    float ph = 480.0f;
+    float pw = std::min(vw - 120.0f * s, 880.0f * s);
+    float ph = 490.0f * s;
     float px = vw * 0.5f - pw * 0.5f;
-    float py = vh * 0.5f - ph * 0.5f;
-    renderer_.draw_rect_border(px, py, pw, ph, kBgDark, kBorder, 12.0f, 1.5f);
-    draw_text(is_save ? "SAVE  /  保存" : "LOAD  /  読込", px + 32.0f, py + 44.0f, FontStyle::Sans, 22, kAmber);
-    draw_button(px + pw - 110.0f, py + 18.0f, 84.0f, 34.0f, "CLOSE", "close_overlay", FontStyle::Sans, 14);
+    float py = vh * 0.5f - ph * 0.5f + (1.0f - oa) * 18.0f * s;
 
-    float sw = (pw - 84.0f) * 0.5f;
-    float sh = 112.0f;
+    PanelStyle pst;
+    pst.fill_top = {0.06f, 0.09f, 0.14f, 0.94f * oa};
+    pst.fill_bot = {0.03f, 0.05f, 0.09f, 0.97f * oa};
+    pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
+    pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
+    pst.glow_size = 22.0f * s;
+    pst.radius = 14.0f * s;
+    renderer_.draw_panel(px, py, pw, ph, pst);
+
+    emit_text(is_save ? "SAVE  /  保存" : "LOAD  /  読込", px + 34.0f * s, py + 44.0f * s,
+              FontStyle::SansMedium, static_cast<int>(std::round(21.0f * s)), kAmber, true, 0.8f * s);
+    draw_glass_button(px + pw - 118.0f * s, py + 18.0f * s, 88.0f * s, 34.0f * s, "CLOSE",
+                      "close_overlay", "sl_close", FontStyle::SansMedium, static_cast<int>(std::round(13.0f * s)));
+
+    float sw = (pw - 88.0f * s) * 0.5f;
+    float sh = 114.0f * s;
     for (int i = 0; i < 6; ++i) {
         int col = i % 2;
         int row = i / 2;
-        float sx = px + 32.0f + static_cast<float>(col) * (sw + 20.0f);
-        float sy = py + 76.0f + static_cast<float>(row) * (sh + 16.0f);
+        float sx = px + 34.0f * s + static_cast<float>(col) * (sw + 20.0f * s);
+        float sy = py + 76.0f * s + static_cast<float>(row) * (sh + 16.0f * s);
+        std::string id = (is_save ? "sv_" : "ld_") + std::to_string(i);
+        ButtonAnim& a = get_anim(id);
+        float h_t = ease_out_cubic(a.hover);
         SaveMeta m = storage_.read_slot_meta(i, false);
-        std::string act = (is_save ? "save:" : "load:") + std::to_string(i);
-        bool hov = is_hit(sx, sy, sw, sh);
-        renderer_.draw_rect_border(sx, sy, sw, sh, hov ? kPanelHover : kPanel, hov ? kBorderAmber : kBorder, 8.0f, 1.3f);
-        draw_text("SLOT " + std::to_string(i + 1) + (m.exists ? ("  •  " + m.timestamp) : "  •  EMPTY"),
-                  sx + 16.0f, sy + 28.0f, FontStyle::Sans, 14, m.exists ? kAmber : kTextDim);
+
+        PanelStyle sst;
+        sst.fill_top = lerp_col({0.07f, 0.11f, 0.16f, 0.86f}, {0.14f, 0.20f, 0.27f, 0.94f}, h_t);
+        sst.fill_bot = lerp_col({0.04f, 0.06f, 0.10f, 0.92f}, {0.08f, 0.12f, 0.18f, 0.96f}, h_t);
+        sst.border = lerp_col({0.46f, 0.56f, 0.64f, 0.32f}, {0.96f, 0.72f, 0.36f, 0.92f}, h_t);
+        sst.glow = {0.96f, 0.72f, 0.36f, h_t * 0.28f + a.flash * 0.30f};
+        sst.glow_size = 10.0f * s;
+        sst.radius = 10.0f * s;
+        sst.border_w = lerp_f(1.0f, 1.4f, h_t) * s;
+        sst.shimmer_pos = a.shimmer;
+        sst.shimmer_alpha = h_t * 0.18f;
+        renderer_.draw_panel(sx, sy - h_t * 2.0f * s + a.press * 2.0f * s, sw, sh, sst);
+
+        float oy = sy - h_t * 2.0f * s + a.press * 2.0f * s;
+        emit_text("SLOT " + std::to_string(i + 1) + (m.exists ? ("  •  " + m.timestamp) : "  •  EMPTY"),
+                  sx + 18.0f * s, oy + 28.0f * s, FontStyle::SansMedium,
+                  static_cast<int>(std::round(13.5f * s)), m.exists ? kAmber : kTextMuted, true);
         if (m.exists) {
-            draw_text(m.scene_jp + " / " + m.scene_en, sx + 16.0f, sy + 56.0f, FontStyle::Sans, 14, kTextMain);
+            emit_text(m.scene_jp + " / " + m.scene_en, sx + 18.0f * s, oy + 56.0f * s, FontStyle::SansMedium,
+                      static_cast<int>(std::round(14.0f * s)), kTextMain, true);
             std::string prev = m.preview_en;
             if (prev.size() > 42) prev = prev.substr(0, 39) + "...";
-            draw_text(prev, sx + 16.0f, sy + 84.0f, FontStyle::Serif, 14, kTextDim);
+            emit_text(prev, sx + 18.0f * s, oy + 86.0f * s, FontStyle::Serif,
+                      static_cast<int>(std::round(14.0f * s)), kTextMuted, true);
         }
-        buttons_.push_back({sx, sy, sw, sh, act});
+        buttons_.push_back({sx, sy, sw, sh, (is_save ? "save:" : "load:") + std::to_string(i), id});
     }
 }
 
 void GameApp::render_settings() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.05f, 0.78f});
+    float oa = ease_out_cubic(overlay_anim_);
+    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.06f, 0.78f * oa});
 
-    float pw = 560.0f;
-    float ph = 490.0f;
+    float pw = 560.0f * s;
+    float ph = 492.0f * s;
     float px = vw * 0.5f - pw * 0.5f;
-    float py = vh * 0.5f - ph * 0.5f;
-    renderer_.draw_rect_border(px, py, pw, ph, kBgDark, kBorder, 12.0f, 1.5f);
-    draw_text("SETTINGS  /  設定", px + 32.0f, py + 44.0f, FontStyle::Sans, 22, kAmber);
-    draw_button(px + pw - 110.0f, py + 18.0f, 84.0f, 34.0f, "CLOSE", "close_overlay", FontStyle::Sans, 14);
+    float py = vh * 0.5f - ph * 0.5f + (1.0f - oa) * 18.0f * s;
 
-    float y = py + 90.0f;
-    auto row_toggle = [&](const std::string& label, bool on, const std::string& act) {
-        draw_text(label, px + 36.0f, y + 22.0f, FontStyle::Sans, 16, kTextMain);
-        draw_button(px + pw - 140.0f, y, 104.0f, 34.0f, on ? "ON" : "OFF", act, FontStyle::Sans, 14, false, on);
-        y += 50.0f;
+    PanelStyle pst;
+    pst.fill_top = {0.06f, 0.09f, 0.14f, 0.94f * oa};
+    pst.fill_bot = {0.03f, 0.05f, 0.09f, 0.97f * oa};
+    pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
+    pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
+    pst.glow_size = 22.0f * s;
+    pst.radius = 14.0f * s;
+    renderer_.draw_panel(px, py, pw, ph, pst);
+
+    emit_text("SETTINGS  /  設定", px + 34.0f * s, py + 44.0f * s, FontStyle::SansMedium,
+              static_cast<int>(std::round(21.0f * s)), kAmber, true, 0.8f * s);
+    draw_glass_button(px + pw - 118.0f * s, py + 18.0f * s, 88.0f * s, 34.0f * s, "CLOSE",
+                      "close_overlay", "st_close", FontStyle::SansMedium, static_cast<int>(std::round(13.0f * s)));
+
+    float y = py + 88.0f * s;
+    auto row_toggle = [&](const std::string& label, bool on, const std::string& act, const std::string& id) {
+        emit_text(label, px + 38.0f * s, y + 21.0f * s, FontStyle::SansMedium,
+                  static_cast<int>(std::round(15.5f * s)), kTextMain, true);
+        draw_toggle_switch(px + pw - 96.0f * s, y + 2.0f * s, 58.0f * s, 28.0f * s, on, act, id);
+        renderer_.draw_rect(px + 38.0f * s, y + 42.0f * s, pw - 76.0f * s, 1.0f, {1, 1, 1, 0.06f});
+        y += 50.0f * s;
     };
-    row_toggle("English Subtitles [U]", persistent_.show_en_subs, "toggle_en");
-    row_toggle("Japanese Dialogue Text", persistent_.show_jp_text, "toggle_jp");
-    row_toggle("Romaji Character Names", persistent_.show_romaji, "toggle_romaji");
-    row_toggle("Fullscreen [F11]", persistent_.fullscreen, "toggle_fullscreen");
+    row_toggle("English Subtitles [U]", persistent_.show_en_subs, "toggle_en", "sw_en");
+    row_toggle("Japanese Dialogue Text", persistent_.show_jp_text, "toggle_jp", "sw_jp");
+    row_toggle("Romaji Character Names", persistent_.show_romaji, "toggle_romaji", "sw_rom");
+    row_toggle("Fullscreen [F11]", persistent_.fullscreen, "toggle_fullscreen", "sw_fs");
 
-    auto row_stepper = [&](const std::string& label, const std::string& val, const std::string& down, const std::string& up) {
-        draw_text(label, px + 36.0f, y + 22.0f, FontStyle::Sans, 16, kTextMain);
-        draw_button(px + pw - 190.0f, y, 38.0f, 34.0f, "-", down, FontStyle::Sans, 18);
-        draw_text_centered(val, px + pw - 113.0f, y + 22.0f, FontStyle::Sans, 15, kAmber);
-        draw_button(px + pw - 74.0f, y, 38.0f, 34.0f, "+", up, FontStyle::Sans, 18);
-        y += 50.0f;
+    auto row_stepper = [&](const std::string& label, const std::string& val,
+                           const std::string& down, const std::string& up, const std::string& id) {
+        emit_text(label, px + 38.0f * s, y + 22.0f * s, FontStyle::SansMedium,
+                  static_cast<int>(std::round(15.5f * s)), kTextMain, true);
+        draw_glass_button(px + pw - 196.0f * s, y, 36.0f * s, 32.0f * s, "-", down, id + "_d",
+                          FontStyle::SansMedium, static_cast<int>(std::round(18.0f * s)));
+        emit_text_centered(val, px + pw - 118.0f * s, y + 22.0f * s, FontStyle::SansMedium,
+                           static_cast<int>(std::round(14.5f * s)), kAmber, true);
+        draw_glass_button(px + pw - 76.0f * s, y, 36.0f * s, 32.0f * s, "+", up, id + "_u",
+                          FontStyle::SansMedium, static_cast<int>(std::round(18.0f * s)));
+        y += 50.0f * s;
     };
     std::string spd = (persistent_.text_cps <= 0.1f) ? "INSTANT" : (std::to_string(static_cast<int>(persistent_.text_cps)) + " c/s");
-    row_stepper("Text Speed", spd, "speed_down", "speed_up");
-    row_stepper("Voice Volume", std::to_string(static_cast<int>(std::round(persistent_.voice_vol * 100.0f))) + "%", "voice_down", "voice_up");
-    row_stepper("Ambience Volume", std::to_string(static_cast<int>(std::round(persistent_.ambient_vol * 100.0f))) + "%", "amb_down", "amb_up");
+    row_stepper("Text Speed", spd, "speed_down", "speed_up", "sp");
+    row_stepper("Voice Volume", std::to_string(static_cast<int>(std::round(persistent_.voice_vol * 100.0f))) + "%", "voice_down", "voice_up", "vv");
+    row_stepper("Ambience Volume", std::to_string(static_cast<int>(std::round(persistent_.ambient_vol * 100.0f))) + "%", "amb_down", "amb_up", "av");
 }
 
 void GameApp::render_endings_gallery() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.05f, 0.78f});
-    float pw = 520.0f, ph = 320.0f;
-    float px = vw * 0.5f - pw * 0.5f, py = vh * 0.5f - ph * 0.5f;
-    renderer_.draw_rect_border(px, py, pw, ph, kBgDark, kBorder, 12.0f, 1.5f);
-    draw_text("ENDINGS  /  結末 (" + std::to_string(persistent_.unlocked_endings.size()) + "/3)", px + 32.0f, py + 44.0f, FontStyle::Sans, 22, kAmber);
-    draw_button(px + pw - 110.0f, py + 18.0f, 84.0f, 34.0f, "CLOSE", "close_overlay", FontStyle::Sans, 14);
+    float oa = ease_out_cubic(overlay_anim_);
+    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.06f, 0.78f * oa});
+
+    float pw = 540.0f * s, ph = 330.0f * s;
+    float px = vw * 0.5f - pw * 0.5f, py = vh * 0.5f - ph * 0.5f + (1.0f - oa) * 18.0f * s;
+    PanelStyle pst;
+    pst.fill_top = {0.06f, 0.09f, 0.14f, 0.94f * oa};
+    pst.fill_bot = {0.03f, 0.05f, 0.09f, 0.97f * oa};
+    pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
+    pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
+    pst.glow_size = 22.0f * s;
+    pst.radius = 14.0f * s;
+    renderer_.draw_panel(px, py, pw, ph, pst);
+
+    emit_text("ENDINGS  /  結末 (" + std::to_string(persistent_.unlocked_endings.size()) + "/3)",
+              px + 34.0f * s, py + 44.0f * s, FontStyle::SansMedium,
+              static_cast<int>(std::round(20.0f * s)), kAmber, true, 0.6f * s);
+    draw_glass_button(px + pw - 118.0f * s, py + 18.0f * s, 88.0f * s, 34.0f * s, "CLOSE",
+                      "close_overlay", "eg_close", FontStyle::SansMedium, static_cast<int>(std::round(13.0f * s)));
 
     struct EItem { const char* id; const char* jp; const char* en; };
     EItem items[] = {
@@ -1030,43 +1465,68 @@ void GameApp::render_endings_gallery() {
         {"buried_log", "葬られた記録", "Buried Log (Compromise Ending)"},
         {"fourth_signal", "第四の信号", "The Fourth Signal (True Ending)"},
     };
-    float y = py + 104.0f;
+    float y = py + 104.0f * s;
     for (const auto& it : items) {
         bool u = persistent_.unlocked_endings.count(it.id) > 0;
-        renderer_.draw_rect_border(px + 32.0f, y, pw - 64.0f, 52.0f, kPanel, u ? kBorderAmber : kBorder, 8.0f, 1.2f);
-        draw_text(u ? (std::string(it.jp) + "  •  " + it.en) : "???  —  Locked", px + 52.0f, y + 32.0f, FontStyle::Serif, 17, u ? kTextMain : kTextDim);
-        y += 66.0f;
+        PanelStyle cst;
+        cst.fill_top = {0.08f, 0.11f, 0.16f, 0.88f};
+        cst.fill_bot = {0.04f, 0.07f, 0.11f, 0.94f};
+        cst.border = u ? Color{0.96f, 0.72f, 0.36f, 0.85f} : Color{0.42f, 0.52f, 0.60f, 0.30f};
+        cst.radius = 10.0f * s;
+        renderer_.draw_panel(px + 34.0f * s, y, pw - 68.0f * s, 54.0f * s, cst);
+        emit_text(u ? (std::string(it.jp) + "  •  " + it.en) : "???  —  Locked",
+                  px + 54.0f * s, y + 33.0f * s, FontStyle::Serif,
+                  static_cast<int>(std::round(16.5f * s)), u ? kTextMain : kTextMuted, true);
+        y += 68.0f * s;
     }
 }
 
 void GameApp::render_pause() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
-    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.05f, 0.72f});
-    float pw = 340.0f, ph = 370.0f;
-    float px = vw * 0.5f - pw * 0.5f, py = vh * 0.5f - ph * 0.5f;
-    renderer_.draw_rect_border(px, py, pw, ph, kBgDark, kBorderAmber, 12.0f, 1.5f);
-    draw_text_centered("PAUSED", vw * 0.5f, py + 44.0f, FontStyle::Sans, 22, kAmber);
+    float oa = ease_out_cubic(overlay_anim_);
+    renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.06f, 0.72f * oa});
 
-    float bx = px + 40.0f, bw = pw - 80.0f, y = py + 76.0f;
-    draw_button(bx, y, bw, 42.0f, "RESUME", "close_overlay", FontStyle::Sans, 15, true); y += 54.0f;
-    draw_button(bx, y, bw, 42.0f, "SAVE GAME", "open_save", FontStyle::Sans, 15); y += 54.0f;
-    draw_button(bx, y, bw, 42.0f, "LOAD GAME", "open_load", FontStyle::Sans, 15); y += 54.0f;
-    draw_button(bx, y, bw, 42.0f, "SETTINGS", "open_settings", FontStyle::Sans, 15); y += 54.0f;
-    draw_button(bx, y, bw, 42.0f, "TITLE SCREEN", "to_title", FontStyle::Sans, 15);
+    float pw = 350.0f * s, ph = 376.0f * s;
+    float px = vw * 0.5f - pw * 0.5f, py = vh * 0.5f - ph * 0.5f + (1.0f - oa) * 18.0f * s;
+    PanelStyle pst;
+    pst.fill_top = {0.06f, 0.09f, 0.14f, 0.94f * oa};
+    pst.fill_bot = {0.03f, 0.05f, 0.09f, 0.97f * oa};
+    pst.border = {0.95f, 0.72f, 0.36f, 0.68f * oa};
+    pst.glow = {0.95f, 0.72f, 0.36f, 0.14f * oa};
+    pst.glow_size = 20.0f * s;
+    pst.radius = 14.0f * s;
+    renderer_.draw_panel(px, py, pw, ph, pst);
+
+    emit_text_centered("PAUSED", vw * 0.5f, py + 44.0f * s, FontStyle::SansMedium,
+                       static_cast<int>(std::round(20.0f * s)), kAmber, true, 3.0f * s);
+    float bx = px + 40.0f * s, bw = pw - 80.0f * s, y = py + 76.0f * s, bh = 44.0f * s;
+    int fpx = static_cast<int>(std::round(14.5f * s));
+    draw_glass_button(bx, y, bw, bh, "RESUME", "close_overlay", "pm_res", FontStyle::SansMedium, fpx, true); y += 56.0f * s;
+    draw_glass_button(bx, y, bw, bh, "SAVE GAME", "open_save", "pm_save", FontStyle::SansMedium, fpx); y += 56.0f * s;
+    draw_glass_button(bx, y, bw, bh, "LOAD GAME", "open_load", "pm_load", FontStyle::SansMedium, fpx); y += 56.0f * s;
+    draw_glass_button(bx, y, bw, bh, "SETTINGS", "open_settings", "pm_set", FontStyle::SansMedium, fpx); y += 56.0f * s;
+    draw_glass_button(bx, y, bw, bh, "TITLE SCREEN", "to_title", "pm_title", FontStyle::SansMedium, fpx);
 }
 
 void GameApp::render_ending() {
+    float s = ui_scale();
     float vw = static_cast<float>(renderer_.width());
     float vh = static_cast<float>(renderer_.height());
     renderer_.draw_rect(0, 0, vw, vh, {0.03f, 0.04f, 0.07f, 0.62f});
 
-    draw_text_centered("ENDING", vw * 0.5f, vh * 0.34f, FontStyle::Sans, 16, kAmber);
-    draw_text_centered(ending_jp_, vw * 0.5f, vh * 0.44f, FontStyle::Serif, 52, kTextMain);
-    draw_text_centered(ending_en_, vw * 0.5f, vh * 0.51f, FontStyle::Sans, 22, kTextDim);
-    draw_text_centered("Unlocked " + std::to_string(persistent_.unlocked_endings.size()) + " / 3 endings",
-                       vw * 0.5f, vh * 0.57f, FontStyle::Sans, 15, kAmber);
-    draw_button(vw * 0.5f - 120.0f, vh * 0.64f, 240.0f, 46.0f, "RETURN TO TITLE", "to_title", FontStyle::Sans, 15, true);
+    emit_text_centered("ENDING", vw * 0.5f, vh * 0.34f, FontStyle::SansMedium,
+                       static_cast<int>(std::round(16.0f * s)), kAmber, true, 4.0f * s);
+    emit_text_centered(ending_jp_, vw * 0.5f, vh * 0.44f, FontStyle::SerifBold,
+                       static_cast<int>(std::round(54.0f * s)), kTextMain, true, 2.0f * s);
+    emit_text_centered(ending_en_, vw * 0.5f, vh * 0.51f, FontStyle::SansMedium,
+                       static_cast<int>(std::round(22.0f * s)), kTextMuted, true, 1.5f * s);
+    emit_text_centered("Unlocked " + std::to_string(persistent_.unlocked_endings.size()) + " / 3 endings",
+                       vw * 0.5f, vh * 0.57f, FontStyle::SansMedium,
+                       static_cast<int>(std::round(15.0f * s)), kAmber, true);
+    draw_glass_button(vw * 0.5f - 125.0f * s, vh * 0.64f, 250.0f * s, 48.0f * s, "RETURN TO TITLE",
+                      "to_title", "end_title", FontStyle::SansMedium, static_cast<int>(std::round(15.0f * s)), true);
 }
 
 } // namespace vn

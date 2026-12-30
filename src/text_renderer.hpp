@@ -24,6 +24,7 @@ struct GlyphInfo {
 struct TextQuad {
     float x0, y0, x1, y1;
     float u0, v0, u1, v1;
+    float alpha = 1.0f;
 };
 
 struct WrappedLine {
@@ -33,7 +34,8 @@ struct WrappedLine {
 
 enum class FontStyle {
     Serif,
-    Sans,
+    SerifBold,
+    SansMedium,
 };
 
 class TextRenderer {
@@ -44,12 +46,14 @@ public:
     TextRenderer(const TextRenderer&) = delete;
     TextRenderer& operator=(const TextRenderer&) = delete;
 
-    bool init(const std::string& serif_path, const std::string& sans_path, std::string& err_out);
+    bool init(const std::string& serif_path,
+              const std::string& serif_bold_path,
+              const std::string& sans_medium_path,
+              std::string& err_out);
 
     static std::vector<uint32_t> decode_utf8(const std::string& text);
-    static std::string encode_utf8(const std::vector<uint32_t>& cps);
 
-    float measure_width(const std::string& text, FontStyle style, int pixel_size);
+    float measure_width(const std::string& text, FontStyle style, int pixel_size, float tracking = 0.0f);
     std::vector<WrappedLine> wrap_text(const std::string& text, FontStyle style, int pixel_size, float max_width);
     void build_quads(const std::vector<WrappedLine>& lines,
                      FontStyle style,
@@ -57,7 +61,7 @@ public:
                      float start_x,
                      float start_y,
                      float line_height,
-                     int max_visible_cps,
+                     float visible_cps_float,
                      std::vector<TextQuad>& out_quads);
 
     void build_single_line_quads(const std::string& text,
@@ -65,7 +69,8 @@ public:
                                  int pixel_size,
                                  float x,
                                  float y,
-                                 std::vector<TextQuad>& out_quads);
+                                 std::vector<TextQuad>& out_quads,
+                                 float tracking = 0.0f);
 
     unsigned int atlas_texture() const { return atlas_tex_; }
     int atlas_size() const { return kAtlasSize; }
@@ -78,10 +83,11 @@ private:
 
     FT_LibraryRec_* ft_lib_ = nullptr;
     FT_FaceRec_* face_serif_ = nullptr;
-    FT_FaceRec_* face_sans_ = nullptr;
+    FT_FaceRec_* face_serif_bold_ = nullptr;
+    FT_FaceRec_* face_sans_med_ = nullptr;
     unsigned int atlas_tex_ = 0;
-    int pen_x_ = 1;
-    int pen_y_ = 1;
+    int pen_x_ = 2;
+    int pen_y_ = 2;
     int row_h_ = 0;
     std::unordered_map<uint64_t, GlyphInfo> cache_;
 };

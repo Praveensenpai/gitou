@@ -18,13 +18,13 @@ data/story.vn ──> vn_script (parse + BFS check)
 - **Target Distribution**: Linux `x86_64` tarball (`fourth-beacon`, `libSDL3.so*`, `data/`, `assets/`) with `-Wl,-rpath,$ORIGIN`
 
 ## 3. Module & Interface Skeleton
-- `src/main.cpp`: CLI entrypoint (`--check`, `--strict-voices`, `--smoke-test <dir>`), SDL3 window/GL3.3 loop, scoped `GameApp` teardown before `SDL_Quit()`
+- `src/main.cpp`: CLI entrypoint (`--check`, `--strict-voices`, `--smoke-test <dir>`), HiDPI mouse scaling, SDL3 pointer cursor switching, scoped `GameApp` teardown before `SDL_Quit()`
 - `src/vn_script.{hpp,cpp}`: `Script`, `ScriptNode`, `ChoiceOption`, `CheckReport`, condition/effect evaluator, BFS ending reachability validator
 - `src/vn_state.{hpp,cpp}`: `GameState`, `PersistentData`, `BacklogEntry`, `Storage` (XDG `~/.local/share/fourth-beacon/`, atomic temp-rename writes, 6 slots + quick save)
-- `src/text_renderer.{hpp,cpp}`: `TextRenderer`, UTF-8 decoder, dynamic `2048x2048` `GL_R8` atlas, non-jumping Latin word-wrap + CJK character-break wrap
-- `src/renderer.{hpp,cpp}`: `Renderer`, GLSL shaders (cross-dissolve, aspect-fill, parallax, rain, sweeping beam, flicker, grain, rounded SDF panels, sprite tint/alpha)
+- `src/text_renderer.{hpp,cpp}`: `TextRenderer`, `FontStyle::{Serif,SerifBold,SansMedium}` (`NotoSerifCJK-Regular/SemiBold`, `NotoSansCJK-Medium`), light autohinting, pixel-snapped baselines, per-glyph ink fade-in
+- `src/renderer.{hpp,cpp}`: `Renderer`, `PanelStyle`, GLSL shaders (`fwidth` AA, vertical/horizontal gradients, inner hairline sheen, outer bloom glow, hover shimmer sweep, gamma-lifted text, rain/beam/flicker/grain)
 - `src/audio.{hpp,cpp}`: `AudioEngine`, `SDL_OpenAudioDeviceStream`, `SDL_LoadWAV` JP voice playback, procedural rain/surf/foghorn/cellar hum and SFX
-- `src/ui.{hpp,cpp}`: `GameApp`, Title/Playing/Ending views, `EN:ON`/`EN:OFF` (`U`), independent JP text & romaji toggles, Replay (`R`), Auto (`A`), Skip (`Ctrl`), Backlog (`L`), Save/Load (`S`/`F5`/`F9`), Settings, Pause (`Esc`)
+- `src/ui.{hpp,cpp}`: `GameApp`, `ButtonAnim`, `Ripple`, unified glass HUD dock, frameless editorial title menu, staggered choice ribbons, animated pill toggle switches, voice equalizer bars, smooth overlay transitions
 - `data/story.vn`: bilingual script (`147` nodes, `54` voiced lines, `3` endings: `false_bearing`, `buried_log`, `fourth_signal`)
 - `tools/gen_voices.py`: `uv` + `edge-tts` + `ffmpeg` generator for `assets/voice/*.wav` (`24kHz` mono `pcm_s16le`)
 - `tools/chroma_key.py`: `uv` + `pillow`/`numpy` chroma-green removal & despill for `assets/chars/*.png`

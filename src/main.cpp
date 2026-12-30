@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -16,15 +17,9 @@ namespace {
 
 std::string find_base_dir(const char* argv0) {
     fs::path p = fs::path(argv0).parent_path();
-    if (!p.empty() && fs::exists(p / "data/story.vn")) {
-        return p.string();
-    }
-    if (!p.empty() && fs::exists(p.parent_path() / "data/story.vn")) {
-        return p.parent_path().string();
-    }
-    if (fs::exists("data/story.vn")) {
-        return fs::current_path().string();
-    }
+    if (!p.empty() && fs::exists(p / "data/story.vn")) return p.string();
+    if (!p.empty() && fs::exists(p.parent_path() / "data/story.vn")) return p.parent_path().string();
+    if (fs::exists("data/story.vn")) return fs::current_path().string();
     return fs::current_path().string();
 }
 
@@ -34,7 +29,6 @@ void save_framebuffer_ppm(const std::string& path, int w, int h) {
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
     std::ofstream out(path, std::ios::binary);
     out << "P6\n" << w << " " << h << "\n255\n";
-    // Flip vertically from GL bottom-left to image top-left
     for (int y = h - 1; y >= 0; --y) {
         out.write(reinterpret_cast<const char*>(&pixels[static_cast<std::size_t>(y) * w * 3]), w * 3);
     }
@@ -42,10 +36,18 @@ void save_framebuffer_ppm(const std::string& path, int w, int h) {
 
 void pump_frames(vn::GameApp& app, SDL_Window* win, int count) {
     for (int i = 0; i < count; ++i) {
-        app.update(0.03f);
+        app.update(0.025f);
         app.render();
         SDL_GL_SwapWindow(win);
     }
+}
+
+void get_dpi_scale(SDL_Window* win, int& pw, int& ph, float& sx, float& sy) {
+    int lw = 1280, lh = 720;
+    SDL_GetWindowSize(win, &lw, &lh);
+    SDL_GetWindowSizeInPixels(win, &pw, &ph);
+    sx = static_cast<float>(pw) / static_cast<float>(std::max(1, lw));
+    sy = static_cast<float>(ph) / static_cast<float>(std::max(1, lh));
 }
 
 } // namespace
@@ -113,6 +115,10 @@ int main(int argc, char** argv) {
     }
     SDL_GL_SetSwapInterval(1);
 
+    SDL_Cursor* cursor_default = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+    SDL_Cursor* cursor_pointer = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
+    bool pointer_active = false;
+
     {
         vn::GameApp app(base_dir);
         app.set_window(win);
@@ -121,14 +127,19 @@ int main(int argc, char** argv) {
             std::cerr << "Init failed: " << err << "\n";
         } else {
             int dw = 1280, dh = 720;
-            SDL_GetWindowSizeInPixels(win, &dw, &dh);
+            float sx = 1.0f, sy = 1.0f;
+            get_dpi_scale(win, dw, dh, sx, sy);
             app.on_resize(dw, dh);
 
             if (!smoke_dir.empty()) {
                 fs::create_directories(smoke_dir);
-                pump_frames(app, win, 18);
-                save_framebuffer_ppm((fs::path(smoke_dir) / "01_title.ppm").string(), dw, dh);
+                // Title screen with hovered NEW GAME item
+                pump_frames(app, win, 10);
+                app.on_mouse_move(140.0f, 340.0f);
+                pump_frames(app, win, 16);
+                save_framebuffer_ppm((fs::path(smoke_dir) / "01_title_hover.ppm").string(), dw, dh);
 
+                // Dialogue with HUD dock hover + click ripple
                 app.start_new_game();
                 for (int i = 0; i < 6; ++i) {
                     app.reveal_all_text();
@@ -136,42 +147,25 @@ int main(int argc, char** argv) {
                 }
                 app.reveal_all_text();
                 app.set_en_subs(true);
-                pump_frames(app, win, 24);
-                save_framebuffer_ppm((fs::path(smoke_dir) / "02_dialogue_en_on.ppm").string(), dw, dh);
+                pump_frames(app, win, 18);
+                // Hover AUTO segment in top-right dock
+                app.on_mouse_move(dw - 365.0f, 33.0f);
+                pump_frames(app, win, 12);
+                app.trigger_ripple_at(dw - 365.0f, 33.0f);
+                pump_frames(app, win, 4);
+                save_framebuffer_ppm((fs::path(smoke_dir) / "02_dialogue_hud_hover.ppm").string(), dw, dh);
 
-                app.set_en_subs(false);
-                app.reveal_all_text();
-                pump_frames(app, win, 8);
-                save_framebuffer_ppm((fs::path(smoke_dir) / "03_dialogue_en_off_jp.ppm").string(), dw, dh);
-
-                app.set_en_subs(true);
+                // Choice ribbons with hover + staggered animation settled
                 app.jump_to_node_id("c1_first_lead");
-                pump_frames(app, win, 18);
-                save_framebuffer_ppm((fs::path(smoke_dir) / "04_choice.ppm").string(), dw, dh);
+                pump_frames(app, win, 26);
+                app.on_mouse_move(dw * 0.5f, dh * 0.48f);
+                pump_frames(app, win, 14);
+                save_framebuffer_ppm((fs::path(smoke_dir) / "03_choices_hover.ppm").string(), dw, dh);
 
-                app.jump_to_node_id("watch_entry");
-                app.reveal_all_text();
-                app.advance_line();
-                app.reveal_all_text();
-                app.advance_line();
-                app.reveal_all_text();
-                app.advance_line();
-                app.reveal_all_text();
-                app.advance_line();
-                app.reveal_all_text();
-                pump_frames(app, win, 18);
-                save_framebuffer_ppm((fs::path(smoke_dir) / "05_watch_room.ppm").string(), dw, dh);
-
-                app.jump_to_node_id("confront_entry");
-                app.reveal_all_text();
-                app.advance_line();
-                app.reveal_all_text();
-                pump_frames(app, win, 22);
-                save_framebuffer_ppm((fs::path(smoke_dir) / "06_confrontation_3chars.ppm").string(), dw, dh);
-
-                app.set_overlay(vn::Overlay::Backlog);
-                pump_frames(app, win, 5);
-                save_framebuffer_ppm((fs::path(smoke_dir) / "07_backlog.ppm").string(), dw, dh);
+                // Settings modal with animated pill toggles
+                app.set_overlay(vn::Overlay::Settings);
+                pump_frames(app, win, 20);
+                save_framebuffer_ppm((fs::path(smoke_dir) / "04_settings.ppm").string(), dw, dh);
             } else {
                 Uint64 last_ticks = SDL_GetTicks();
                 bool running = true;
@@ -182,12 +176,17 @@ int main(int argc, char** argv) {
                             running = false;
                             break;
                         } else if (ev.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || ev.type == SDL_EVENT_WINDOW_RESIZED) {
-                            SDL_GetWindowSizeInPixels(win, &dw, &dh);
+                            get_dpi_scale(win, dw, dh, sx, sy);
                             app.on_resize(dw, dh);
                         } else if (ev.type == SDL_EVENT_MOUSE_MOTION) {
-                            app.on_mouse_move(ev.motion.x, ev.motion.y);
+                            get_dpi_scale(win, dw, dh, sx, sy);
+                            app.on_mouse_move(ev.motion.x * sx, ev.motion.y * sy);
                         } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-                            app.on_mouse_down(ev.button.x, ev.button.y, ev.button.button);
+                            get_dpi_scale(win, dw, dh, sx, sy);
+                            app.on_mouse_down(ev.button.x * sx, ev.button.y * sy, ev.button.button);
+                        } else if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+                            get_dpi_scale(win, dw, dh, sx, sy);
+                            app.on_mouse_up(ev.button.x * sx, ev.button.y * sy, ev.button.button);
                         } else if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
                             app.on_wheel(ev.wheel.y);
                         } else if (ev.type == SDL_EVENT_KEY_DOWN && !ev.key.repeat) {
@@ -201,6 +200,13 @@ int main(int argc, char** argv) {
                     last_ticks = now;
 
                     app.update(dt);
+
+                    bool want_pointer = app.is_hovering_clickable();
+                    if (want_pointer != pointer_active) {
+                        pointer_active = want_pointer;
+                        SDL_SetCursor(pointer_active ? cursor_pointer : cursor_default);
+                    }
+
                     app.render();
                     SDL_GL_SwapWindow(win);
                 }
@@ -208,6 +214,8 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (cursor_default) SDL_DestroyCursor(cursor_default);
+    if (cursor_pointer) SDL_DestroyCursor(cursor_pointer);
     SDL_GL_DestroyContext(ctx);
     SDL_DestroyWindow(win);
     SDL_Quit();

@@ -28,13 +28,13 @@ Three investigators wake up inside storm-locked Kiri-ga-Misaki Lighthouse after 
 
 ## Showcase
 
-| Title Screen | Bilingual Subtitles (`EN:ON`) | Japanese Only (`EN:OFF`) |
+| Title Screen | Bilingual Dialogue & HUD | Interactive Choices |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/title.png" width="320" alt="Title screen" /> | <img src="docs/screenshots/dialogue-bilingual.png" width="320" alt="Bilingual dialogue" /> | <img src="docs/screenshots/dialogue-jp-only.png" width="320" alt="Japanese only dialogue" /> |
+| <img src="docs/screenshots/title.png" width="320" alt="Title screen" /> | <img src="docs/screenshots/dialogue-bilingual.png" width="320" alt="Bilingual dialogue and HUD dock" /> | <img src="docs/screenshots/choices.png" width="320" alt="Choice ribbons" /> |
 
-| Watch Room | 04:00 AM Confrontation | Backlog & Voice Replay |
+| Watch Room | 04:00 AM Confrontation | Settings & Toggles |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/watch-room.png" width="320" alt="Watch room" /> | <img src="docs/screenshots/confrontation.png" width="320" alt="Confrontation" /> | <img src="docs/screenshots/backlog.png" width="320" alt="Backlog" /> |
+| <img src="docs/screenshots/watch-room.png" width="320" alt="Watch room" /> | <img src="docs/screenshots/confrontation.png" width="320" alt="Confrontation" /> | <img src="docs/screenshots/settings.png" width="320" alt="Settings panel" /> |
 
 ## Quick Start
 

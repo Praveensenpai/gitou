@@ -12,6 +12,19 @@ struct Color {
     float r, g, b, a;
 };
 
+struct PanelStyle {
+    Color fill_top = {0.06f, 0.09f, 0.14f, 0.88f};
+    Color fill_bot = {0.03f, 0.05f, 0.08f, 0.94f};
+    Color border = {0.42f, 0.52f, 0.60f, 0.36f};
+    Color highlight = {1.0f, 0.96f, 0.88f, 0.14f}; // top inner hairline sheen
+    Color glow = {0.93f, 0.68f, 0.32f, 0.0f};      // soft outer bloom
+    float radius = 10.0f;
+    float border_w = 1.0f;
+    float glow_size = 0.0f;
+    float shimmer_pos = -1.0f; // 0..1 diagonal highlight sweep, <0 disabled
+    float shimmer_alpha = 0.0f;
+};
+
 struct Texture2D {
     unsigned int id = 0;
     int width = 0;
@@ -42,15 +55,17 @@ public:
                          float parallax_y,
                          float shake_x,
                          float shake_y,
-                         int scene_mode); // 0=title, 1=lantern, 2=watch, 3=cellar, 4=catwalk
+                         int scene_mode);
 
     void draw_sprite(const Texture2D* tex,
                      float x, float y, float w, float h,
                      float alpha, float brightness,
                      float tint_r, float tint_g, float tint_b);
 
+    void draw_panel(float x, float y, float w, float h, const PanelStyle& st);
     void draw_rect(float x, float y, float w, float h, Color fill, float radius = 0.0f);
-    void draw_rect_border(float x, float y, float w, float h, Color fill, Color border, float radius, float border_w = 1.5f);
+    void draw_rect_grad_h(float x, float y, float w, float h, Color left, Color right, float radius = 0.0f);
+    void draw_rect_border(float x, float y, float w, float h, Color fill, Color border, float radius, float border_w = 1.0f);
 
     void draw_text_quads(unsigned int atlas_tex, const std::vector<TextQuad>& quads, Color color);
 
@@ -67,7 +82,7 @@ private:
 
     unsigned int prog_bg_ = 0;
     unsigned int prog_sprite_ = 0;
-    unsigned int prog_rect_ = 0;
+    unsigned int prog_panel_ = 0;
     unsigned int prog_text_ = 0;
 
     std::unordered_map<std::string, Texture2D> textures_;

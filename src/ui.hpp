@@ -7,6 +7,7 @@
 #include "vn_state.hpp"
 
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 struct SDL_Window;
@@ -32,6 +33,24 @@ enum class Overlay {
 struct HitButton {
     float x, y, w, h;
     std::string action;
+    std::string anim_id;
+};
+
+struct ButtonAnim {
+    float hover = 0.0f;
+    float press = 0.0f;
+    float shimmer = -0.35f;
+    float active = 0.0f;
+    float flash = 0.0f;
+};
+
+struct Ripple {
+    float x = 0.0f;
+    float y = 0.0f;
+    float age = 0.0f;
+    float max_age = 0.42f;
+    float max_r = 96.0f;
+    Color color = {0.95f, 0.72f, 0.38f, 0.55f};
 };
 
 class GameApp {
@@ -44,6 +63,7 @@ public:
     void on_resize(int w, int h);
     void on_mouse_move(float x, float y);
     void on_mouse_down(float x, float y, int button);
+    void on_mouse_up(float x, float y, int button);
     void on_wheel(float y);
     void on_key_down(int sdl_key, bool ctrl_held);
 
@@ -51,16 +71,26 @@ public:
     void render();
 
     bool should_quit() const { return quit_; }
+    bool is_hovering_clickable() const { return !hovered_id_.empty(); }
 
     // Helpers used by smoke-test mode
     void start_new_game();
     void jump_to_node_id(const std::string& id);
-    void set_overlay(Overlay ov) { overlay_ = ov; }
+    void set_overlay(Overlay ov);
     void set_en_subs(bool on);
     void reveal_all_text();
     void advance_line();
+    void trigger_ripple_at(float x, float y);
 
 private:
+    float ui_scale() const;
+    ButtonAnim& get_anim(const std::string& id);
+    void spawn_ripple(float x, float y, float max_r, Color col);
+    void emit_text(const std::string& text, float x, float y, FontStyle style, int px, Color col,
+                   bool shadow = true, float tracking = 0.0f);
+    void emit_text_centered(const std::string& text, float cx, float y, FontStyle style, int px, Color col,
+                            bool shadow = true, float tracking = 0.0f);
+
     void enter_current_node();
     void step_until_interactive();
     void choose_option(int visible_idx);
@@ -68,7 +98,7 @@ private:
     void sync_audio_volumes();
     void refresh_wrapped_text();
     void apply_fullscreen();
-    void handle_action(const std::string& action);
+    void handle_action(const std::string& action, float click_x, float click_y);
 
     void render_title();
     void render_playing();
@@ -81,12 +111,15 @@ private:
     void render_settings();
     void render_endings_gallery();
     void render_pause();
+    void render_ripples();
 
-    void draw_button(float x, float y, float w, float h, const std::string& label,
-                     const std::string& action, FontStyle style, int font_px,
-                     bool accent = false, bool active = false);
-    void draw_text(const std::string& text, float x, float y, FontStyle style, int px, Color col);
-    void draw_text_centered(const std::string& text, float cx, float y, FontStyle style, int px, Color col);
+    void draw_title_item(float x, float y, float w, float h, const std::string& label,
+                         const std::string& action, const std::string& id, bool primary = false);
+    void draw_glass_button(float x, float y, float w, float h, const std::string& label,
+                           const std::string& action, const std::string& id,
+                           FontStyle style, int font_px, bool accent = false, bool active = false);
+    void draw_toggle_switch(float x, float y, float w, float h, bool on,
+                            const std::string& action, const std::string& id);
 
     int scene_mode_index() const;
     std::vector<ChoiceOption> visible_choices() const;
@@ -108,10 +141,22 @@ private:
     bool quit_ = false;
 
     float time_sec_ = 0.0f;
-    float mouse_x_ = 0.0f;
-    float mouse_y_ = 0.0f;
+    float mouse_x_ = -100.0f;
+    float mouse_y_ = -100.0f;
     float parallax_x_ = 0.0f;
     float parallax_y_ = 0.0f;
+    bool mouse_down_ = false;
+    std::string hovered_id_;
+    std::string prev_hovered_id_;
+    std::string pressed_id_;
+
+    std::unordered_map<std::string, ButtonAnim> anims_;
+    std::vector<Ripple> ripples_;
+
+    float overlay_anim_ = 0.0f;
+    float choice_anim_ = 0.0f;
+    float dialogue_anim_ = 0.0f;
+    float last_dt_ = 0.016f;
 
     std::string prev_bg_ = "title";
     float bg_mix_ = 1.0f;
