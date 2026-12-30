@@ -1,0 +1,22 @@
+# Build outputs
+build/
+dist/
+*.o
+*.a
+*.so
+
+# Editor / OS
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Runtime / test output
+saves/
+/tmp/
+*.ppm
+
+# Local agent harness metadata
+.agents/
+AGENTS.md
+GEMINI.md

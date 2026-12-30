@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: Build & Publish (x86_64-linux)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config curl \
+            libfreetype-dev libgl-dev libegl-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxfixes-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libdrm-dev libgbm-dev \
+            libasound2-dev libpulse-dev libudev-dev libdbus-1-dev
+
+      - name: Cache SDL3 3.4.22
+        id: cache-sdl3
+        uses: actions/cache@v4
+        with:
+          path: /opt/sdl3
+          key: sdl3-3.4.22-ubuntu-latest-x86_64
+
+      - name: Build and install SDL3 3.4.22
+        if: steps.cache-sdl3.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz -o /tmp/sdl3.tar.gz
+          tar -xzf /tmp/sdl3.tar.gz -C /tmp
+          cmake -S /tmp/SDL3-3.4.22 -B /tmp/sdl3-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/opt/sdl3 \
+            -DSDL_TEST_LIBRARY=OFF \
+            -DSDL_EXAMPLES=OFF
+          cmake --build /tmp/sdl3-build --parallel
+          sudo cmake --install /tmp/sdl3-build
+
+      - name: Configure and build fourth-beacon
+        env:
+          PKG_CONFIG_PATH: /opt/sdl3/lib/pkgconfig:/opt/sdl3/lib64/pkgconfig
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Validate script and assets
+        env:
+          LD_LIBRARY_PATH: /opt/sdl3/lib:/opt/sdl3/lib64
+        run: ./build/fourth-beacon --check --strict-voices
+
+      - name: Package archive and checksum
+        shell: bash
+        run: |
+          mkdir -p dist pkg
+          cp build/fourth-beacon pkg/
+          cp -r data assets pkg/
+          cp LICENSE README.md pkg/
+          # Bundle libSDL3.so.0 so the release runs cleanly even on distros without SDL3
+          if [ -d /opt/sdl3/lib ]; then
+            cp -P /opt/sdl3/lib/libSDL3.so* pkg/ || true
+          fi
+          if [ -d /opt/sdl3/lib64 ]; then
+            cp -P /opt/sdl3/lib64/libSDL3.so* pkg/ || true
+          fi
+          tar -czf dist/fourth-beacon-x86_64-linux.tar.gz -C pkg .
+          cd dist
+          sha256sum fourth-beacon-x86_64-linux.tar.gz > fourth-beacon-x86_64-linux.tar.gz.sha256
+          ls -lh
+
+      - name: Upload release assets
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

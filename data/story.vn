@@ -1,0 +1,333 @@
+// 第四の灯台 — The Fourth Beacon
+// Bilingual Japanese / English Mystery Script (stable line IDs for exact-line saves)
+
+@scene lantern_room
+@bg lantern_room
+@ambient storm_interior
+@filter lantern_room
+
+# s1_open_001
+narrate | 午前三時四十分。霧ヶ岬灯台の灯室で、俺は冷たい鉄の床の上で目を覚ました。 | 3:40 AM. I woke on the cold iron grating of Kiri-ga-Misaki Lighthouse's lantern room.
+
+# s1_open_002
+narrate | ガラスを叩く豪雨。非常用の裸電球だけが、鈍い琥珀色に揺れている。 | Rain hammered the curved glass. Only a single bare emergency bulb swayed above us in dull amber light.
+
+# s1_open_003
+narrate | 午前二時に停電が起きてから、一時間四十分。その間の記憶が、誰一人として残っていない。 | One hour and forty minutes since the 2:00 AM blackout. None of us remembers a single second of it.
+
+@char mio center neutral
+
+# s1_open_004
+say mio | ……黒崎さん。目が覚めましたか？ | ...Inspector Kurosaki. Are you awake?
+
+# s1_open_005
+say mio | 時計を見てください。停電の直前……霧笛が、先に止まったんです。電源が落ちるより、十秒早く。 | Look at the clock. Right before the blackout... the foghorn stopped first. Ten seconds before the power died.
+
+# s1_open_006
+say ren | 白石さん、手に持っているものは？ | Shiraishi. What are you holding?
+
+@char mio center tense
+
+# s1_open_007
+say mio | ……これですか？ 階段の踊り場で拾いました。灯室の予備鍵です。 | ...This? I found it on the stairwell landing. The spare key to the lantern room.
+
+# s1_open_008
+narrate | 彼女の外套は雨で濡れている。だが、その真鍮の鍵だけは……乾ききっていた。 | Her wool coat is soaked with rain. Yet that brass key alone is completely dry.
+
+@char mio left neutral
+@char kenichi right neutral
+
+# s1_open_009
+say kenichi | 俺はここを一歩も動いていないぞ、刑事さん。主電源が飛んでからずっと、このレンズの前にいた。 | I never took a step out of here, Inspector. Stayed right by the lens ever since the main breaker blew.
+
+# s1_open_010
+narrate | そう言い張る藤森の袖口から、濃く湿った軽油の匂いが漂っていた。地下発電室の匂いだ。 | Kenichi swears he never left the deck, yet his cuffs reek of heavy diesel oil. The smell of the flooded cellar.
+
+@char saki center neutral
+
+# s1_open_011
+say saki | 海保の通信も、二時からずっと死んだままです。救助艇が来る午前五時まで、孤立しています。 | The Coast Guard radio has been dead since two as well. Until the relief boat arrives at five, we are cut off.
+
+# s1_open_012
+say ren | 三人とも、同じ場所で目を覚ましたのに……供述が一つも噛み合わない。 | All three of us woke in the same room... yet not a single story matches.
+
+# s1_open_013
+narrate | 当直室の古い日誌は、十四ページ目だけが破り取られている。まずは誰の嘘から確かめるか。 | Page fourteen of the watch room logbook has been torn clean out. Whose lie do I check first?
+
+# c1_first_lead
+choice
+  -> "当直室の無線機と日誌を調べる" | "Inspect the watch-room radio and torn logbook" [set checked_watch_first=true] => watch_entry
+  -> "地下発電室の軽油と扉を調べる" | "Check the flooded cellar and locked bolt" [set checked_cellar_first=true] => cellar_entry
+  -> "外回廊に出て白石を問い詰める" | "Step onto the storm catwalk with Mio" [set checked_catwalk_first=true] => catwalk_entry
+
+// ---------------- WATCH ROOM ----------------
+# watch_entry
+@scene watch_room
+@bg watch_room
+@ambient watch_room
+@hide all
+@filter none
+@sfx latch
+
+# w_001
+narrate | 狭い当直室。緑のシェードの下で、濡れた日誌の破れた背表紙が光を吸っていた。 | The cramped watch room. Under the green banker lamp, the damp torn stub of the logbook catches the light.
+
+@char saki right neutral
+
+# w_002
+say saki | ここには何もありません。無線は完全に落ちています。 | There is nothing in here. The transceiver is completely dead.
+
+# w_003
+say ren | なら、なぜテープのリールがまだ温かい？ | Then why is the magnetic tape reel still warm?
+
+@char saki right tense
+@sfx radio
+
+# w_004
+narrate | 再生ボタンを押すと、ノイズの奥から低い女の声が響いた。刻印は「〇三時一二分」。 | When I press play, a low woman's voice cuts through the static. Timestamp: 03:12 AM.
+
+@filter radio
+# w_005
+say tape | ……こちら霧ヶ岬。灯火を消すな。四番目の船が、まだ暗礁の手前にいる……。 | ...This is Kiri-ga-Misaki. Do not cut the beacon. The fourth vessel is still short of the reef...
+@filter none
+
+# w_006
+say ren | 蒼井さん。この声は……あんただな。 | Saki. That voice... it's yours.
+
+# w_007
+say saki | ……待ってください！ 俺……私はそんな通報をした記憶がない。 | ...Wait! I have no memory of making that call!
+
+# w_008
+narrate | テープの最後、一瞬だけ「第四の灯台」という言葉と、俺自身の声が混ざっていた。 | At the very tail of the tape, buried under static, are the words "fourth beacon"—spoken in my own voice.
+
+@set heard_tape=true; add suspicion_saki=1
+@sfx reveal
+@shake
+
+# w_009
+say ren | ……俺が、何をしたんだ？ | ...What did I do?
+
+jump_if !found_diesel_match => w_next_to_cellar
+jump_if !found_key_origin => w_next_to_catwalk
+goto confront_entry
+
+# w_next_to_cellar
+choice
+  -> "地下発電室へ向かう" | "Go down to the generator cellar" => cellar_entry
+  -> "外回廊で白石を確かめる" | "Check the exterior catwalk with Mio" [if !found_key_origin] => catwalk_entry
+
+# w_next_to_catwalk
+choice
+  -> "外回廊へ出る" | "Head out to the exterior catwalk" => catwalk_entry
+  -> "このまま全員を集める" | "Gather everyone in the lantern room" => confront_entry
+
+// ---------------- CELLAR ----------------
+# cellar_entry
+@scene cellar
+@bg cellar
+@ambient cellar
+@hide all
+@filter cellar
+@sfx latch
+
+# cl_001
+narrate | 湿ったコンクリートの地下室。裸電球が黒く濁った水たまりに揺れている。 | A damp concrete vault below sea level. A single bare bulb trembles in the dark puddle at my feet.
+
+@char kenichi left neutral
+
+# cl_002
+say kenichi | ……降りてくるなと言ったはずだ。 | ...Told you not to come down here.
+
+# cl_003
+say ren | 鉄の扉、内側からかんぬきが閉まっていた。誰がここへ入った？ | The riveted iron door was bolted from the inside. Who came down here?
+
+# cl_004
+narrate | 発電機の燃料弁が、半分だけ開いている。誰かが意図的に落とし、再び戻そうとした痕跡だ。 | The diesel fuel valve sits half-open. Someone killed the power on purpose—then tried to restart it.
+
+@char kenichi left tense
+
+# cl_005
+say kenichi | 違う。俺じゃない！ 俺が降りた時、弁はもう誰かに閉められていた。 | No. Not me! When I got down here, someone had already shut the valve off.
+
+# cl_006
+say ren | なら、その防水袋の中に何がある？ | Then what is inside that waterproof pouch by your boot?
+
+# cl_007
+narrate | 袋から出てきたのは、乾いた封筒。差出人の欄に「第四航路調査・黒崎蓮」と署名があった。 | Inside the pouch lies a dry envelope. The sender line reads: "Fourth Channel Survey — Ren Kurosaki."
+
+@set found_diesel_match=true; add suspicion_kenichi=1
+@sfx reveal
+@shake
+
+# cl_008
+say kenichi | ……あんた自身だよ、刑事さん。停電の直前、俺たちにこの封筒を預けたのは。 | ...It was you, Inspector. Right before the blackout, you handed us that envelope yourself.
+
+jump_if !heard_tape => cl_next_to_watch
+jump_if !found_key_origin => cl_next_to_catwalk
+goto confront_entry
+
+# cl_next_to_watch
+choice
+  -> "当直室の無線機を調べる" | "Inspect the watch-room radio" => watch_entry
+  -> "外回廊で白石に確かめる" | "Check the exterior catwalk with Mio" [if !found_key_origin] => catwalk_entry
+
+# cl_next_to_catwalk
+choice
+  -> "外回廊へ出る" | "Head out to the exterior catwalk" => catwalk_entry
+  -> "このまま全員を集める" | "Gather everyone in the lantern room" => confront_entry
+
+// ---------------- CATWALK ----------------
+# catwalk_entry
+@scene catwalk
+@bg catwalk
+@ambient storm_exterior
+@hide all
+@filter none
+@sfx flash
+@shake
+
+# cw_001
+narrate | 扉を開けた瞬間、横殴りの雨と潮風が頬を打った。はるか下で、黒い海が岩を砕いている。 | The moment the door opens, sideways rain and salt spray lash my face. Far below, the black sea hammers the rocks.
+
+@char mio center neutral
+
+# cw_002
+say mio | 錆びた手すりが、一箇所だけ曲がっています。誰かがここから海へ信号鏡を向けた痕です。 | One section of the rusted railing is bent. Someone leaned out here with a signal mirror.
+
+# cw_003
+say ren | なぜ俺の記憶だけ消えた？ 白石さん、あんたの持っている鍵は何を開ける？ | Why is my memory gone too? Mio—what does that dry brass key actually unlock?
+
+@char mio center tense
+
+# cw_004
+say mio | ……灯室のレンズ収納庫です。十四ページ目を隠したのは、私かもしれません。 | ...The lens housing locker in the lantern room. I may have been the one who hid page fourteen.
+
+# cw_005
+say mio | でも、あの紙に書かれていた命令は……「嵐が来る前に灯りを消せ」だったんです。 | But the order written on that page... it said: "Extinguish the beacon before the storm hits."
+
+# cw_006
+narrate | 沖合の霧の奥で、赤いブイの光が一つだけ点滅していた。本来、あの場所にブイはない。 | Deep inside the offshore fog, a single red buoy blinks weakly. There should be no buoy out there.
+
+@set found_key_origin=true; add suspicion_mio=1
+@sfx reveal
+
+# cw_007
+say ren | あれは……遭難信号じゃない。誘導灯だ。 | That is not a distress flare... it is a guide light.
+
+jump_if !heard_tape => cw_next_to_watch
+jump_if !found_diesel_match => cw_next_to_cellar
+goto confront_entry
+
+# cw_next_to_watch
+choice
+  -> "当直室の無線機を調べる" | "Inspect the watch-room radio" => watch_entry
+  -> "地下発電室へ向かう" | "Go down to the generator cellar" [if !found_diesel_match] => cellar_entry
+
+# cw_next_to_cellar
+choice
+  -> "地下発電室へ向かう" | "Go down to the generator cellar" => cellar_entry
+  -> "このまま全員を集める" | "Gather everyone in the lantern room" => confront_entry
+
+// ---------------- CONFRONTATION ----------------
+# confront_entry
+@scene confrontation
+@bg lantern_room
+@ambient storm_interior
+@hide all
+@filter lantern_room
+@flash
+@sfx flash
+
+# cf_001
+narrate | 午前四時。非常灯が一瞬だけ白く弾け、静寂が灯室を包んだ。 | 4:00 AM. The emergency bulb flares white for a heartbeat, then silence settles over the lantern room.
+
+@char mio left tense
+@char saki center tense
+@char kenichi right tense
+
+# cf_002
+say saki | 救助艇の到着まで、あと一時間です。結論を出してください、黒崎さん。 | One hour until the relief boat arrives. Give us your conclusion, Kurosaki.
+
+# cf_003
+say kenichi | 誰かが電源を落とした。それとも……最初から俺たちは、一つの嘘の中にいたのか。 | Someone cut the power. Or were we all trapped inside one lie from the very start?
+
+# cf_004
+say mio | レンズ収納庫の鍵はここにあります。十四ページ目を見れば、すべてが分かります。 | Here is the key to the lens locker. Read page fourteen, and everything will make sense.
+
+# cf_005
+narrate | 証拠は揃った……あるいは、まだ何かが欠けている。俺が下す判断は。 | The pieces lie on the table—or perhaps one is still missing. I make my call.
+
+# cf_choice
+choice
+  -> "「三つの証拠が示すのは、俺自身が仕組んだ停電だ」" | "\"All three clues prove I staged the blackout myself\"" [if heard_tape && found_diesel_match && found_key_origin] => end_true
+  -> "「真実は伏せる。救助艇が来るまで記録を閉じよう」" | "\"Bury the page and sign the silence pact before dawn\"" => end_buried
+  -> "「犯人は藤森だ。地下の燃料弁を落とした」" | "\"Accuse Kenichi of sabotaging the cellar valve\"" => end_false
+
+// ---------------- ENDINGS ----------------
+# end_false
+@hide all
+@bg catwalk
+@ambient storm_exterior
+@sfx reveal
+@shake
+
+# ef_001
+narrate | 俺は証拠の欠けたまま、藤森を地下室に押し込めた。 | Without the final piece, I forced Kenichi down and threw the iron bolt behind him.
+
+# ef_002
+narrate | だが午前四時半、再び灯室が闇に沈んだ。背後に立つ影が、真鍮の鍵を静かに回す。 | At 4:30 AM, darkness swallows the lantern room again. A shadow behind me quietly turns the brass key.
+
+# ef_003
+narrate | 翌朝、霧ヶ岬の日誌には「四名目の行方不明」だけが新しいインクで刻まれていた。 | By morning, the Kiri-ga-Misaki ledger records a fourth disappearance—in still-wet ink.
+
+@ending false_bearing | 偽りの方位 | False Bearing
+
+# end_buried
+@hide all
+@bg watch_room
+@ambient watch_room
+@sfx latch
+
+# eb_001
+narrate | 俺たちは十四ページ目をランプの炎に落とし、灰を潮風へ流した。 | Together we held page fourteen over the lamp flame and scattered the ash into the storm wind.
+
+@char mio center neutral
+
+# eb_002
+say mio | これで、誰も罪を背負わずに済みます。少なくとも……今夜のうちは。 | Now none of us carries the blame. At least... until tonight ends.
+
+# eb_003
+narrate | 救助艇の白い灯りが霧を裂いた。俺たちは同じ嘘を胸に、二度と振り返らずに階段を降りた。 | The relief boat's white lamp splits the fog. Carrying the same lie, we descend the stairs without looking back.
+
+@ending buried_log | 葬られた記録 | Buried Log
+
+# end_true
+@hide all
+@bg title
+@ambient storm_exterior
+@sfx reveal
+@flash
+
+# et_001
+narrate | 収納庫から取り出した十四ページ目。そこには、俺自身の震える筆跡が並んでいた。 | I draw page fourteen from the lens housing. My own trembling handwriting fills every line.
+
+# et_002
+say ren | 「〇三時一二分。密航船の追跡をかわすため、灯火を消灯。全員に鎮静剤を投与し、記憶を曖昧にせよ。」 | "03:12 AM. Kill the beacon to throw off the pursuit vessel. Administer sedatives so no witness keeps a clean timeline."
+
+@char mio left neutral
+@char saki center neutral
+@char kenichi right neutral
+
+# et_003
+say saki | 記憶が消えたのは……あなた自身も、同じ薬を飲んでいたから。 | You lost your memory too... because you drank the same sedative.
+
+# et_004
+say kenichi | 沖の赤いブイは、船を暗礁から逃がすための「第四の灯台」だったってわけか。 | So that red buoy offshore was the real "fourth beacon"—guiding the ship clear of the reef.
+
+# et_005
+say mio | ……黒崎さん。本当の捜査は、ここから始まりますね。 | ...Inspector Kurosaki. The real investigation starts here, doesn't it?
+
+# et_006
+narrate | 午前五時。厚い雲の割れ目から薄い青が差し込み、霧ヶ岬の灯りが再び水平線を撫でた。 | 5:00 AM. Pale blue breaks through the storm clouds, and Kiri-ga-Misaki's beam sweeps the horizon once more.
+
+@ending fourth_signal | 第四の信号 | The Fourth Signal
