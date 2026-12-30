@@ -963,7 +963,7 @@ void GameApp::draw_glass_button(float x, float y, float w, float h, const std::s
     float idle_glow = accent ? (0.14f + 0.08f * std::sin(time_sec_ * 2.6f)) : 0.0f;
     st.glow = {0.95f, 0.70f, 0.34f, std::max(idle_glow, h_t * 0.36f + a.flash * 0.35f)};
     st.glow_size = 11.0f * s;
-    st.radius = 9.0f * s;
+    st.radius = 2.0f * s;
     st.border_w = lerp_f(1.0f, 1.35f, std::max(h_t, a.active)) * s;
     st.shimmer_pos = a.shimmer;
     st.shimmer_alpha = h_t * 0.20f;
@@ -992,7 +992,7 @@ void GameApp::draw_toggle_switch(float x, float y, float w, float h, bool on,
     track.border = lerp_col({0.42f, 0.52f, 0.60f, 0.45f}, {0.98f, 0.78f, 0.42f, 0.92f}, std::max(a.active, h_t));
     track.glow = {0.96f, 0.72f, 0.36f, a.active * 0.22f + h_t * 0.20f};
     track.glow_size = 9.0f * s;
-    track.radius = h * 0.5f;
+    track.radius = 2.0f * s;
     track.border_w = 1.0f * s;
     renderer_.draw_panel(x, y, w, h, track);
 
@@ -1004,7 +1004,7 @@ void GameApp::draw_toggle_switch(float x, float y, float w, float h, bool on,
     kst.fill_bot = {0.86f, 0.83f, 0.78f, 1.0f};
     kst.border = {0, 0, 0, 0};
     kst.highlight = {1, 1, 1, 0.45f};
-    kst.radius = knob * 0.5f;
+    kst.radius = 1.0f * s;
     kst.border_w = 0.0f;
     renderer_.draw_panel(kx, y + pad, knob, knob, kst);
 
@@ -1070,7 +1070,7 @@ void GameApp::render() {
         tst.border = {0.95f, 0.72f, 0.36f, 0.78f * a};
         tst.glow = {0.95f, 0.72f, 0.36f, 0.25f * a};
         tst.glow_size = 10.0f * s;
-        tst.radius = th * 0.5f;
+        tst.radius = 2.0f * s;
         tst.border_w = 1.1f * s;
         renderer_.draw_panel(tx, ty, tw, th, tst);
         emit_text_centered(toast_text_, vw * 0.5f, ty + th * 0.5f + px * 0.34f, FontStyle::SansMedium, px,
@@ -1164,10 +1164,10 @@ void GameApp::render_hud() {
     sps.fill_top = {0.06f, 0.09f, 0.14f, 0.76f};
     sps.fill_bot = {0.03f, 0.06f, 0.10f, 0.84f};
     sps.border = {0.55f, 0.65f, 0.72f, 0.28f};
-    sps.radius = bar_h * 0.5f;
+    sps.radius = 2.0f * s;
     sps.border_w = 1.0f * s;
     renderer_.draw_panel(20.0f * s, top_y, sw, bar_h, sps);
-    renderer_.draw_rect(34.0f * s, top_y + bar_h * 0.5f - 2.5f * s, 5.0f * s, 5.0f * s, kAmber, 2.5f * s);
+    renderer_.draw_rect(34.0f * s, top_y + bar_h * 0.5f - 2.5f * s, 5.0f * s, 5.0f * s, kAmber, 0.0f);
     emit_text(scene_label, 46.0f * s, top_y + bar_h * 0.5f + px * 0.34f, FontStyle::SansMedium, px, kTextMuted, true, 0.4f * s);
 
     // Top-right UNIFIED frosted glass dock strip (replaces clunky row of 7 boxy pills!)
@@ -1192,7 +1192,7 @@ void GameApp::render_hud() {
     dock.highlight = {1.0f, 0.96f, 0.88f, 0.16f};
     dock.glow = {0.0f, 0.0f, 0.0f, 0.28f};
     dock.glow_size = 8.0f * s;
-    dock.radius = bar_h * 0.5f;
+    dock.radius = 2.0f * s;
     dock.border_w = 1.0f * s;
     renderer_.draw_panel(dock_x, top_y, total_w, bar_h, dock);
 
@@ -1217,7 +1217,7 @@ void GameApp::render_hud() {
             sst.highlight = {1.0f, 0.96f, 0.88f, h_t * 0.18f};
             sst.glow = {g.dot.r, g.dot.g, g.dot.b, h_t * 0.35f + a.flash * 0.35f};
             sst.glow_size = 7.0f * s;
-            sst.radius = seg_h * 0.5f;
+            sst.radius = 2.0f * s;
             sst.border_w = 1.0f * s;
             sst.shimmer_pos = a.shimmer;
             sst.shimmer_alpha = h_t * 0.24f;
@@ -1234,7 +1234,7 @@ void GameApp::render_hud() {
         float label_x = cx + (g.w - tw) * 0.5f + (g.active ? 3.5f * s : 0.0f);
         if (g.active) {
             renderer_.draw_rect(label_x - 9.0f * s, top_y + bar_h * 0.5f - 2.2f * s + press_off,
-                                4.4f * s, 4.4f * s, {g.dot.r, g.dot.g, g.dot.b, dot_pulse}, 2.2f * s);
+                                4.4f * s, 4.4f * s, {g.dot.r, g.dot.g, g.dot.b, dot_pulse}, 0.0f);
         }
         Color tcol = lerp_col(g.active ? kTextMain : kTextMuted, {1.0f, 0.98f, 0.93f, 1.0f}, std::max(h_t, a.active * 0.6f));
         emit_text(g.label, label_x, top_y + bar_h * 0.5f + px * 0.34f + press_off, FontStyle::SansMedium, px, tcol, true, 0.5f * s);
@@ -1273,10 +1273,10 @@ void GameApp::render_dialogue_box() {
         sps.highlight = {1.0f, 0.95f, 0.85f, 0.20f};
         sps.glow = {0.95f, 0.72f, 0.36f, 0.18f};
         sps.glow_size = 9.0f * s;
-        sps.radius = 9.0f * s;
+        sps.radius = 2.0f * s;
         sps.border_w = 1.1f * s;
         renderer_.draw_panel(bx + 20.0f * s, by - 32.0f * s, sp_w, sp_h, sps);
-        renderer_.draw_rect(bx + 29.0f * s, by - 22.0f * s, 3.0f * s, 20.0f * s, kAmber, 1.5f * s);
+        renderer_.draw_rect(bx + 29.0f * s, by - 22.0f * s, 3.0f * s, 20.0f * s, kAmber, 0.0f);
         emit_text(sp_label, bx + 42.0f * s, by - 6.0f * s, FontStyle::SansMedium, sp_px, kAmber, true, 0.5f * s);
     }
 
@@ -1288,7 +1288,7 @@ void GameApp::render_dialogue_box() {
     bps.highlight = {1.0f, 0.95f, 0.88f, 0.14f};
     bps.glow = {0.0f, 0.0f, 0.0f, 0.40f};
     bps.glow_size = 16.0f * s;
-    bps.radius = 14.0f * s;
+    bps.radius = 2.0f * s;
     bps.border_w = 1.1f * s;
     renderer_.draw_panel(bx, by, box_w, box_h, bps);
 
@@ -1379,7 +1379,7 @@ void GameApp::render_choices() {
         st.highlight = {1.0f, 0.95f, 0.86f, lerp_f(0.14f, 0.28f, h_t) * alpha};
         st.glow = {0.96f, 0.72f, 0.36f, (h_t * 0.38f + a.flash * 0.35f) * alpha};
         st.glow_size = 14.0f * s;
-        st.radius = 11.0f * s;
+        st.radius = 2.0f * s;
         st.border_w = lerp_f(1.1f, 1.5f, h_t) * s;
         st.shimmer_pos = a.shimmer;
         st.shimmer_alpha = h_t * 0.22f * alpha;
@@ -1388,7 +1388,7 @@ void GameApp::render_choices() {
         // Left vertical brass accent stripe
         float bar_h = ch * lerp_f(0.36f, 0.76f, h_t);
         renderer_.draw_rect(x + 14.0f * s, y + (ch - bar_h) * 0.5f, 3.0f * s, bar_h,
-                            {0.96f, 0.73f, 0.36f, lerp_f(0.55f, 1.0f, h_t) * alpha}, 1.5f * s);
+                            {0.96f, 0.73f, 0.36f, lerp_f(0.55f, 1.0f, h_t) * alpha}, 0.0f);
 
         std::string idx = "0" + std::to_string(i + 1);
         emit_text(idx, x + 28.0f * s, y + ch * 0.5f + 6.0f * s, FontStyle::SansMedium,
@@ -1422,7 +1422,7 @@ void GameApp::render_backlog() {
     pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
     pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
     pst.glow_size = 22.0f * s;
-    pst.radius = 14.0f * s;
+    pst.radius = 2.0f * s;
     renderer_.draw_panel(px, py, pw, ph, pst);
 
     emit_text("BACKLOG  /  履歴", px + 34.0f * s, py + 44.0f * s, FontStyle::SansMedium,
@@ -1476,7 +1476,7 @@ void GameApp::render_save_load(bool is_save) {
     pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
     pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
     pst.glow_size = 22.0f * s;
-    pst.radius = 14.0f * s;
+    pst.radius = 2.0f * s;
     renderer_.draw_panel(px, py, pw, ph, pst);
 
     emit_text(is_save ? "SAVE  /  保存" : "LOAD  /  読込", px + 34.0f * s, py + 44.0f * s,
@@ -1502,7 +1502,7 @@ void GameApp::render_save_load(bool is_save) {
         sst.border = lerp_col({0.46f, 0.56f, 0.64f, 0.32f}, {0.96f, 0.72f, 0.36f, 0.92f}, h_t);
         sst.glow = {0.96f, 0.72f, 0.36f, h_t * 0.28f + a.flash * 0.30f};
         sst.glow_size = 10.0f * s;
-        sst.radius = 10.0f * s;
+        sst.radius = 2.0f * s;
         sst.border_w = lerp_f(1.0f, 1.4f, h_t) * s;
         sst.shimmer_pos = a.shimmer;
         sst.shimmer_alpha = h_t * 0.18f;
@@ -1542,7 +1542,7 @@ void GameApp::render_settings() {
     pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
     pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
     pst.glow_size = 22.0f * s;
-    pst.radius = 14.0f * s;
+    pst.radius = 2.0f * s;
     renderer_.draw_panel(px, py, pw, ph, pst);
 
     emit_text("SETTINGS  /  設定", px + 34.0f * s, py + 44.0f * s, FontStyle::SansMedium,
@@ -1596,7 +1596,7 @@ void GameApp::render_endings_gallery() {
     pst.border = {0.52f, 0.62f, 0.70f, 0.38f * oa};
     pst.glow = {0.0f, 0.0f, 0.0f, 0.45f * oa};
     pst.glow_size = 22.0f * s;
-    pst.radius = 14.0f * s;
+    pst.radius = 2.0f * s;
     renderer_.draw_panel(px, py, pw, ph, pst);
 
     emit_text("ENDINGS  /  結末 (" + std::to_string(persistent_.unlocked_endings.size()) + "/3)",
@@ -1618,7 +1618,7 @@ void GameApp::render_endings_gallery() {
         cst.fill_top = {0.08f, 0.11f, 0.16f, 0.88f};
         cst.fill_bot = {0.04f, 0.07f, 0.11f, 0.94f};
         cst.border = u ? Color{0.96f, 0.72f, 0.36f, 0.85f} : Color{0.42f, 0.52f, 0.60f, 0.30f};
-        cst.radius = 10.0f * s;
+        cst.radius = 2.0f * s;
         renderer_.draw_panel(px + 34.0f * s, y, pw - 68.0f * s, 54.0f * s, cst);
         emit_text(u ? (std::string(it.jp) + "  •  " + it.en) : "???  —  Locked",
                   px + 54.0f * s, y + 33.0f * s, FontStyle::Serif,
@@ -1642,7 +1642,7 @@ void GameApp::render_pause() {
     pst.border = {0.95f, 0.72f, 0.36f, 0.68f * oa};
     pst.glow = {0.95f, 0.72f, 0.36f, 0.14f * oa};
     pst.glow_size = 20.0f * s;
-    pst.radius = 14.0f * s;
+    pst.radius = 2.0f * s;
     renderer_.draw_panel(px, py, pw, ph, pst);
 
     emit_text_centered("PAUSED", vw * 0.5f, py + 44.0f * s, FontStyle::SansMedium,
