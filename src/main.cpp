@@ -17,6 +17,22 @@ namespace fs = std::filesystem;
 namespace {
 
 std::string find_base_dir(const char* argv0) {
+    // Prefer SDL_GetBasePath() (resolves real executable dir even when launched from PATH/symlink)
+    if (const char* base = SDL_GetBasePath()) {
+        fs::path bp = fs::path(base).lexically_normal();
+        if (!bp.has_filename()) bp = bp.parent_path();
+        if (fs::exists(bp / "data/story.vn")) return bp.string();
+        if (fs::exists(bp.parent_path() / "data/story.vn")) return bp.parent_path().string();
+    }
+#ifndef _WIN32
+    std::error_code ec;
+    fs::path exe = fs::canonical("/proc/self/exe", ec);
+    if (!ec) {
+        fs::path ep = exe.parent_path();
+        if (fs::exists(ep / "data/story.vn")) return ep.string();
+        if (fs::exists(ep.parent_path() / "data/story.vn")) return ep.parent_path().string();
+    }
+#endif
     fs::path p = fs::path(argv0).parent_path();
     if (!p.empty() && fs::exists(p / "data/story.vn")) return p.string();
     if (!p.empty() && fs::exists(p.parent_path() / "data/story.vn")) return p.parent_path().string();
