@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
+    <clipPath id="tile">
+      <rect x="10" y="10" width="236" height="236" rx="50"/>
+    </clipPath>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#111d2a"/>
       <stop offset="100%" stop-color="#1d3240"/>
@@ -11,6 +14,7 @@
   </defs>
   <!-- Rounded tile -->
   <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#sky)" stroke="#334c5e" stroke-width="4"/>
+  <g clip-path="url(#tile)">
   <!-- Sweeping lantern beam -->
   <polygon points="154,82 8,54 8,144" fill="url(#beam)"/>
   <!-- Cliff silhouette -->
@@ -27,4 +31,5 @@
   <!-- Red sea buoy accent -->
   <circle cx="62" cy="182" r="5" fill="#d9534f"/>
   <circle cx="62" cy="182" r="10" fill="#d9534f" fill-opacity="0.25"/>
+  </g>
 </svg>
