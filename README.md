@@ -38,16 +38,26 @@ Three investigators wake up inside storm-locked Kiri-ga-Misaki Lighthouse after 
 
 ## Quick Start
 
-### Linux (`x86_64`)
+<p>
+  <a href="https://github.com/Praveensenpai/gitou/releases/latest/download/gitou-x86_64-windows.zip">
+    <img src="docs/assets/download-windows.svg" width="300" alt="Download Gitou for Windows (x86_64)" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/Praveensenpai/gitou/releases/latest/download/gitou-x86_64-linux.tar.gz">
+    <img src="docs/assets/download-linux.svg" width="300" alt="Download Gitou for Linux (x86_64)" />
+  </a>
+</p>
+
+### <img src="https://api.iconify.design/lucide/terminal.svg?color=%23f2b85b" width="18" height="18" align="absmiddle" /> Linux One-Liner
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Praveensenpai/gitou/main/install.sh | bash
 gitou
 ```
 
-### Windows (`x86_64`)
+### <img src="https://api.iconify.design/lucide/monitor.svg?color=%2338bdf8" width="18" height="18" align="absmiddle" /> Windows Setup
 
-Download `gitou-x86_64-windows.zip` from the latest release, extract it, and run `gitou.exe`. Japanese fonts, voice audio, and `SDL3.dll` are bundled inside the zip.
+Click **Download for Windows** above, extract the zip, and launch `gitou.exe`.
 
 <details>
 <summary>Build from source (developers)</summary>
