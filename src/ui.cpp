@@ -4,7 +4,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
+#include <sstream>
+#include <tuple>
+
+#ifndef GITOU_VERSION
+#define GITOU_VERSION "0.1.4"
+#endif
+
+#ifdef _WIN32
+#define gitou_popen _popen
+#define gitou_pclose _pclose
+#else
+#define gitou_popen popen
+#define gitou_pclose pclose
+#endif
 
 namespace fs = std::filesystem;
 
@@ -52,9 +67,82 @@ int count_wrapped_cps(const std::vector<WrappedLine>& lines) {
     return total;
 }
 
+std::tuple<int, int, int> parse_semver(const std::string& raw) {
+    std::string s = raw;
+    if (!s.empty() && (s[0] == 'v' || s[0] == 'V')) s = s.substr(1);
+    int a = 0, b = 0, c = 0;
+    char dot1 = 0, dot2 = 0;
+    std::istringstream iss(s);
+    iss >> a;
+    if (iss >> dot1 && dot1 == '.') iss >> b;
+    if (iss >> dot2 && dot2 == '.') iss >> c;
+    return {a, b, c};
+}
+
+std::string extract_tag_name(const std::string& json) {
+    std::size_t pos = json.find("\"tag_name\"");
+    if (pos == std::string::npos) return {};
+    pos = json.find(':', pos);
+    if (pos == std::string::npos) return {};
+    pos = json.find('"', pos + 1);
+    if (pos == std::string::npos) return {};
+    std::size_t end = json.find('"', pos + 1);
+    if (end == std::string::npos) return {};
+    return json.substr(pos + 1, end - pos - 1);
+}
+
 } // namespace
 
 GameApp::GameApp(const std::string& base_dir) : base_dir_(base_dir) {}
+
+GameApp::~GameApp() {
+    if (update_thread_.joinable()) {
+        update_thread_.join();
+    }
+}
+
+void GameApp::start_update_check() {
+    if (update_checking_.load()) return;
+    if (update_thread_.joinable()) update_thread_.join();
+    {
+        std::lock_guard<std::mutex> lock(update_mtx_);
+        update_available_ = false;
+        update_status_ = "Checking...";
+    }
+    update_checking_.store(true);
+    update_thread_ = std::thread([this]() {
+        const char* cmd =
+#ifdef _WIN32
+            "curl.exe -fsSL --max-time 8 -H \"User-Agent: gitou\" https://api.github.com/repos/Praveensenpai/gitou/releases/latest 2>NUL";
+#else
+            "curl -fsSL --max-time 8 -H \"User-Agent: gitou\" https://api.github.com/repos/Praveensenpai/gitou/releases/latest 2>/dev/null";
+#endif
+        std::string out;
+        FILE* pipe = gitou_popen(cmd, "r");
+        if (pipe) {
+            char buf[512];
+            while (std::fgets(buf, sizeof(buf), pipe) != nullptr) {
+                out += buf;
+                if (out.size() > 65536) break;
+            }
+            gitou_pclose(pipe);
+        }
+        std::string tag = extract_tag_name(out);
+        std::lock_guard<std::mutex> lock(update_mtx_);
+        if (tag.empty()) {
+            update_available_ = false;
+            update_status_ = "Check failed (offline?)";
+        } else if (parse_semver(tag) > parse_semver(GITOU_VERSION)) {
+            update_available_ = true;
+            update_status_ = "New: " + tag;
+            update_url_ = "https://github.com/Praveensenpai/gitou/releases/tag/" + tag;
+        } else {
+            update_available_ = false;
+            update_status_ = "Up to date (v" + std::string(GITOU_VERSION) + ")";
+        }
+        update_checking_.store(false);
+    });
+}
 
 float GameApp::ui_scale() const {
     return std::clamp(static_cast<float>(renderer_.height()) / 720.0f, 0.85f, 2.25f);
@@ -749,6 +837,21 @@ void GameApp::handle_action(const std::string& action, float click_x, float clic
         persistent_.ambient_vol = std::min(1.0f, persistent_.ambient_vol + 0.1f);
         sync_audio_volumes();
         storage_.save_persistent(persistent_);
+    } else if (action == "check_update") {
+        bool open_dl = false;
+        std::string url;
+        {
+            std::lock_guard<std::mutex> lock(update_mtx_);
+            if (update_available_) {
+                open_dl = true;
+                url = update_url_;
+            }
+        }
+        if (open_dl) {
+            SDL_OpenURL(url.c_str());
+        } else {
+            start_update_check();
+        }
     } else if (action.rfind("choice:", 0) == 0) {
         choose_option(std::stoi(action.substr(7)));
     } else if (action.rfind("save:", 0) == 0) {
@@ -1552,7 +1655,7 @@ void GameApp::render_settings() {
     renderer_.draw_rect(0, 0, vw, vh, {0.02f, 0.03f, 0.06f, 0.78f * oa});
 
     float pw = 560.0f * s;
-    float ph = 492.0f * s;
+    float ph = 548.0f * s;
     float px = vw * 0.5f - pw * 0.5f;
     float py = vh * 0.5f - ph * 0.5f + (1.0f - oa) * 18.0f * s;
 
@@ -1599,6 +1702,23 @@ void GameApp::render_settings() {
     row_stepper("Text Speed", spd, "speed_down", "speed_up", "sp");
     row_stepper("Voice Volume", std::to_string(static_cast<int>(std::round(persistent_.voice_vol * 100.0f))) + "%", "voice_down", "voice_up", "vv");
     row_stepper("Ambience Volume", std::to_string(static_cast<int>(std::round(persistent_.ambient_vol * 100.0f))) + "%", "amb_down", "amb_up", "av");
+
+    // Version & non-blocking GitHub Release update check row
+    renderer_.draw_rect(px + 38.0f * s, y - 4.0f * s, pw - 76.0f * s, 1.0f, {1, 1, 1, 0.08f});
+    y += 10.0f * s;
+    std::string upd_status;
+    bool upd_avail = false;
+    {
+        std::lock_guard<std::mutex> lock(update_mtx_);
+        upd_status = update_status_.empty() ? ("Version  v" + std::string(GITOU_VERSION) + "-beta") : update_status_;
+        upd_avail = update_available_;
+    }
+    emit_text(upd_status, px + 38.0f * s, y + 22.0f * s, FontStyle::SansMedium,
+              static_cast<int>(std::round(14.5f * s)), upd_avail ? kAmber : kTextMuted, true);
+    const std::string upd_btn = update_checking_.load() ? "WAIT..." : (upd_avail ? "OPEN RELEASE" : "CHECK UPDATE");
+    draw_glass_button(px + pw - 182.0f * s, y, 144.0f * s, 34.0f * s, upd_btn,
+                      "check_update", "st_upd", FontStyle::SansMedium,
+                      static_cast<int>(std::round(12.5f * s)), upd_avail, update_checking_.load());
 }
 
 void GameApp::render_endings_gallery() {

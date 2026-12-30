@@ -6,7 +6,10 @@
 #include "vn_script.hpp"
 #include "vn_state.hpp"
 
+#include <atomic>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -56,6 +59,7 @@ struct Ripple {
 class GameApp {
 public:
     GameApp(const std::string& base_dir);
+    ~GameApp();
 
     bool init(bool headless_audio, std::string& err_out);
     void set_window(SDL_Window* win) { window_ = win; }
@@ -99,6 +103,7 @@ private:
     void refresh_wrapped_text();
     void apply_fullscreen();
     void handle_action(const std::string& action, float click_x, float click_y);
+    void start_update_check();
     void move_focus(int delta);
     void activate_focused();
     bool adjust_settings_row(int dir);
@@ -194,6 +199,13 @@ private:
     std::vector<HitButton> buttons_;
     std::vector<TextQuad> quad_scratch_;
     bool audio_ok_ = false;
+
+    std::mutex update_mtx_;
+    std::thread update_thread_;
+    std::atomic<bool> update_checking_{false};
+    bool update_available_ = false;
+    std::string update_status_;
+    std::string update_url_ = "https://github.com/Praveensenpai/gitou/releases/latest";
 };
 
 } // namespace vn
