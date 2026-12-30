@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon.svg" width="96" height="96" alt="Gitou icon" />
+
 # 偽灯 — Gitou
 
 A Japanese-voiced coastal lighthouse mystery visual novel for Linux and Windows, featuring live storm lighting, three endings, and toggleable English subtitles.
