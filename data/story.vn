@@ -259,9 +259,9 @@ narrate | 証拠は揃った……あるいは、まだ何かが欠けている�
 
 # cf_choice
 choice
-  -> "「三つの証拠が示すのは、俺自身が仕組んだ停電だ」" | "\"All three clues prove I staged the blackout myself\"" [if heard_tape && found_diesel_match && found_key_origin] => end_true
-  -> "「真実は伏せる。救助艇が来るまで記録を閉じよう」" | "\"Bury the page and sign the silence pact before dawn\"" => end_buried
-  -> "「犯人は藤森だ。地下の燃料弁を落とした」" | "\"Accuse Kenichi of sabotaging the cellar valve\"" => end_false
+  -> "「三つの証拠が示すのは、俺自身が仕組んだ停電だ」" | "All three clues prove I staged the blackout myself" [if heard_tape && found_diesel_match && found_key_origin] => end_true
+  -> "「真実は伏せる。救助艇が来るまで記録を閉じよう」" | "Bury the page and sign the silence pact before dawn" => end_buried
+  -> "「犯人は藤森だ。地下の燃料弁を落とした」" | "Accuse Kenichi of sabotaging the cellar valve" => end_false
 
 // ---------------- ENDINGS ----------------
 # end_false

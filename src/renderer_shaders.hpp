@@ -37,13 +37,13 @@ float hash21(vec2 p) {
 float rainLayer(vec2 uv, float t, float scale, float speed, float angle) {
     mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
     vec2 p = rot * (uv * vec2(uRes.x / uRes.y, 1.0)) * scale;
-    p.y += t * speed;
+    p.y -= t * speed;
     vec2 id = floor(p);
     vec2 f = fract(p) - 0.5;
     float n = hash21(id);
     float dropX = (n - 0.5) * 0.55;
     float d = abs(f.x - dropX);
-    float streak = smoothstep(0.042, 0.0, d) * smoothstep(0.45, -0.22, f.y) * step(0.62, n);
+    float streak = smoothstep(0.042, 0.0, d) * smoothstep(-0.45, 0.22, f.y) * step(0.62, n);
     return streak;
 }
 

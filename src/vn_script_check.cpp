@@ -43,9 +43,19 @@ std::vector<std::string> split(const std::string& s, char delim) {
 std::string unquote(const std::string& raw) {
     std::string s = trim(raw);
     if (s.size() >= 2 && s.front() == '"' && s.back() == '"') {
-        return s.substr(1, s.size() - 2);
+        s = s.substr(1, s.size() - 2);
     }
-    return s;
+    std::string out;
+    out.reserve(s.size());
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '\\' && i + 1 < s.size() && (s[i + 1] == '"' || s[i + 1] == '\\')) {
+            out.push_back(s[i + 1]);
+            ++i;
+        } else {
+            out.push_back(s[i]);
+        }
+    }
+    return out;
 }
 
 std::vector<Effect> parse_effects(const std::string& block) {
