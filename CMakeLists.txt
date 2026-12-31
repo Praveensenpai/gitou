@@ -1,19 +1,37 @@
 cmake_minimum_required(VERSION 3.20)
-project(gitou VERSION 0.1.5 LANGUAGES CXX)
+project(gitou VERSION 0.1.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Fetch stb_image.h once into build/deps so no oversized vendored header lives in src/third_party
+set(STB_IMAGE_DIR "${CMAKE_BINARY_DIR}/deps")
+set(STB_IMAGE_HEADER "${STB_IMAGE_DIR}/stb_image.h")
+if(NOT EXISTS "${STB_IMAGE_HEADER}")
+    file(MAKE_DIRECTORY "${STB_IMAGE_DIR}")
+    file(DOWNLOAD
+        "https://raw.githubusercontent.com/nothings/stb/master/stb_image.h"
+        "${STB_IMAGE_HEADER}"
+        TLS_VERIFY ON
+    )
+endif()
+
 set(GITOU_SOURCES
     src/main.cpp
     src/gl_loader.cpp
     src/vn_script.cpp
+    src/vn_script_check.cpp
     src/vn_state.cpp
     src/text_renderer.cpp
     src/renderer.cpp
     src/audio.cpp
-    src/ui.cpp
+    src/ui_core.cpp
+    src/ui_update.cpp
+    src/ui_input.cpp
+    src/ui_widgets.cpp
+    src/ui_screens.cpp
+    src/ui_overlays.cpp
 )
 
 if(WIN32)
@@ -24,7 +42,7 @@ endif()
 
 target_include_directories(gitou PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party
+    ${STB_IMAGE_DIR}
 )
 
 target_compile_definitions(gitou PRIVATE GITOU_VERSION="${PROJECT_VERSION}")
