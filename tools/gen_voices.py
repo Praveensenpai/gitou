@@ -1,67 +1,52 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["edge-tts"]
+# dependencies = []
 # ///
-"""Pre-generate Japanese neural voice WAV clips from data/story.vn."""
+"""Pre-generate realistic Japanese voice WAV clips from data/story.vn via VOICEVOX."""
 
 from __future__ import annotations
 
-import asyncio
+import json
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-import edge_tts
+VOICEVOX_URL = "http://127.0.0.1:50021"
 
 
 @dataclass(frozen=True)
-class VoiceProfile:
-    voice: str
-    rate: str
-    pitch: str
+class VoiceConfig:
+    speaker_id: int
+    speed: float
+    intonation: float
     eq_filter: str
 
 
-PROFILES: dict[str, VoiceProfile] = {
-    "ren": VoiceProfile(
-        voice="ja-JP-KeitaNeural",
-        rate="-4%",
-        pitch="-6Hz",
-        eq_filter="highpass=f=85,equalizer=f=220:width_type=o:width=1.2:g=2",
-    ),
-    "kenichi": VoiceProfile(
-        voice="ja-JP-KeitaNeural",
-        rate="-10%",
-        pitch="-22Hz",
-        eq_filter="highpass=f=70,lowshelf=f=180:g=4,equalizer=f=3200:width_type=o:width=1.5:g=-2",
-    ),
-    "mio": VoiceProfile(
-        voice="ja-JP-NanamiNeural",
-        rate="-5%",
-        pitch="-6Hz",
-        eq_filter="highpass=f=100,equalizer=f=2800:width_type=o:width=1.2:g=1.5",
-    ),
-    "saki": VoiceProfile(
-        voice="ja-JP-NanamiNeural",
-        rate="+5%",
-        pitch="+12Hz",
-        eq_filter="highpass=f=120,treble=g=2",
-    ),
-    "tape": VoiceProfile(
-        voice="ja-JP-NanamiNeural",
-        rate="-2%",
-        pitch="+4Hz",
-        eq_filter="highpass=f=420,lowpass=f=2700,acrusher=bits=10:mix=0.25",
-    ),
+BASE_CAST: dict[str, VoiceConfig] = {
+    "ren": VoiceConfig(13, 0.98, 1.02, "highpass=f=80"),
+    "ren_narrate": VoiceConfig(84, 0.96, 1.04, "highpass=f=80"),
+    "kenichi": VoiceConfig(53, 0.98, 1.05, "highpass=f=70,lowshelf=f=180:g=2.5"),
+    "mio": VoiceConfig(16, 0.95, 1.04, "highpass=f=95"),
+    "saki": VoiceConfig(29, 1.00, 1.04, "highpass=f=100"),
+    "tape": VoiceConfig(30, 0.95, 1.02, "highpass=f=420,lowpass=f=2600,acrusher=bits=10:mix=0.22"),
+}
+
+LINE_OVERRIDES: dict[str, int] = {
+    "w_009": 86,   # Ren whisper: "...What did I do?"
+    "s1_open_007": 19,  # Mio hushed confession about spare key
+    "cw_004": 19,  # Mio hushed admission about page 14
+    "et_005": 19,  # Mio quiet closing line
 }
 
 SCENE_FILTERS: dict[str, str] = {
     "none": "",
-    "lantern_room": ",aecho=0.8:0.35:45:0.14",
-    "cellar": ",aecho=0.8:0.45:70|120:0.22|0.12",
+    "lantern_room": ",aecho=0.8:0.35:45:0.12",
+    "cellar": ",aecho=0.8:0.45:70|120:0.20|0.10",
     "radio": ",highpass=f=450,lowpass=f=2600,acompressor=threshold=-20dB:ratio=4",
 }
 
@@ -70,6 +55,7 @@ SCENE_FILTERS: dict[str, str] = {
 class LineItem:
     line_id: str
     speaker: str
+    is_narrate: bool
     jp_text: str
     filter_name: str
     out_wav: Path
@@ -92,104 +78,86 @@ def parse_script_lines(script_path: Path, root: Path) -> list[LineItem]:
         if t.startswith("say "):
             parts = [p.strip() for p in t[4:].split("|")]
             if len(parts) >= 3 and pending_id:
-                items.append(
-                    LineItem(
-                        line_id=pending_id,
-                        speaker=parts[0],
-                        jp_text=parts[1],
-                        filter_name=active_filter,
-                        out_wav=root / "assets/voice" / f"{pending_id}.wav",
-                    )
-                )
+                items.append(LineItem(pending_id, parts[0], False, parts[1], active_filter,
+                                      root / "assets/voice" / f"{pending_id}.wav"))
             pending_id = ""
         elif t.startswith("narrate ") or t.startswith("narrate|"):
-            rest = t[7:]
-            parts = [p.strip() for p in rest.split("|")]
+            parts = [p.strip() for p in t[7:].split("|")]
             if len(parts) >= 2 and pending_id:
                 jp = parts[1] if len(parts) >= 3 else parts[0]
-                items.append(
-                    LineItem(
-                        line_id=pending_id,
-                        speaker="ren",
-                        jp_text=jp,
-                        filter_name=active_filter,
-                        out_wav=root / "assets/voice" / f"{pending_id}.wav",
-                    )
-                )
+                items.append(LineItem(pending_id, "ren", True, jp, active_filter,
+                                      root / "assets/voice" / f"{pending_id}.wav"))
             pending_id = ""
-        elif t.startswith("choice") or t.startswith("goto ") or t.startswith("jump_if "):
+        elif t.startswith(("choice", "goto ", "jump_if ")):
             pending_id = ""
     return items
 
 
-async def synth_one(item: LineItem, tmp_dir: Path, sem: asyncio.Semaphore, force: bool) -> str | None:
-    if not force and item.out_wav.exists() and item.out_wav.stat().st_size > 1000:
-        return None
-    profile = PROFILES.get(item.speaker, PROFILES["ren"])
-    mp3_path = tmp_dir / f"{item.line_id}.mp3"
-    async with sem:
-        comm = edge_tts.Communicate(
-            item.jp_text,
-            voice=profile.voice,
-            rate=profile.rate,
-            pitch=profile.pitch,
-        )
-        await comm.save(str(mp3_path))
+def voicevox_synth(item: LineItem, raw_wav: Path) -> None:
+    key = "ren_narrate" if item.is_narrate else item.speaker
+    cfg = BASE_CAST.get(key, BASE_CAST["ren"])
+    speaker_id = LINE_OVERRIDES.get(item.line_id, cfg.speaker_id)
+    text = item.jp_text.replace("……", "…").strip()
 
-    filt = profile.eq_filter + SCENE_FILTERS.get(item.filter_name, "")
+    q_url = f"{VOICEVOX_URL}/audio_query?text={urllib.parse.quote(text)}&speaker={speaker_id}"
+    req = urllib.request.Request(q_url, method="POST")
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        query = json.loads(resp.read())
+
+    query["speedScale"] = cfg.speed
+    query["intonationScale"] = cfg.intonation
+    if speaker_id == 86:
+        query["speedScale"] = 0.90
+
+    s_url = f"{VOICEVOX_URL}/synthesis?speaker={speaker_id}"
+    payload = json.dumps(query).encode("utf-8")
+    req2 = urllib.request.Request(s_url, data=payload,
+                                  headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req2, timeout=120) as resp2:
+        raw_wav.write_bytes(resp2.read())
+
+
+def postprocess_wav(raw_wav: Path, item: LineItem) -> str | None:
+    key = "ren_narrate" if item.is_narrate else item.speaker
+    cfg = BASE_CAST.get(key, BASE_CAST["ren"])
+    filt = cfg.eq_filter + SCENE_FILTERS.get(item.filter_name, "")
     filt += ",loudnorm=I=-16:TP=-1.5:LRA=9"
     item.out_wav.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-loglevel",
-        "error",
-        "-i",
-        str(mp3_path),
-        "-af",
-        filt,
-        "-ar",
-        "24000",
-        "-ac",
-        "1",
-        "-c:a",
-        "pcm_s16le",
-        str(item.out_wav),
-    ]
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_wav),
+           "-af", filt, "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(item.out_wav)]
     res = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if res.returncode != 0:
         return f"ffmpeg failed for {item.line_id}: {res.stderr.strip()}"
     return None
 
 
-async def run(root: Path, force: bool) -> int:
+def main(argv: list[str]) -> int:
+    force = "--force" in argv
     if shutil.which("ffmpeg") is None:
         print("ffmpeg not found on PATH", file=sys.stderr)
         return 1
-    script_path = root / "data/story.vn"
-    items = parse_script_lines(script_path, root)
+    root = Path(__file__).resolve().parent.parent
+    items = parse_script_lines(root / "data/story.vn", root)
     if not items:
         print("No voiced lines found.", file=sys.stderr)
         return 1
 
-    print(f"Generating/checking {len(items)} Japanese voice clips...")
-    sem = asyncio.Semaphore(4)
-    with tempfile.TemporaryDirectory(prefix="fb_voices_") as td:
-        tmp_dir = Path(td)
-        results = await asyncio.gather(*(synth_one(it, tmp_dir, sem, force) for it in items))
-    errors = [r for r in results if r is not None]
-    if errors:
-        for e in errors:
-            print(e, file=sys.stderr)
-        return 1
-    print(f"Done: {len(items)} WAV clips ready in {root / 'assets/voice'}")
+    print(f"Generating {len(items)} VOICEVOX clips...")
+    with tempfile.TemporaryDirectory(prefix="gitou_vv_") as td:
+        tmp = Path(td)
+        for idx, item in enumerate(items, 1):
+            if not force and item.out_wav.exists() and item.out_wav.stat().st_size > 1000:
+                continue
+            raw_wav = tmp / f"{item.line_id}.raw.wav"
+            voicevox_synth(item, raw_wav)
+            err = postprocess_wav(raw_wav, item)
+            if err:
+                print(err, file=sys.stderr)
+                return 1
+            if idx % 10 == 0 or idx == len(items):
+                print(f"  [{idx}/{len(items)}] {item.line_id}")
+    print(f"Done: {len(items)} VOICEVOX WAV clips ready in {root / 'assets/voice'}")
     return 0
-
-
-def main(argv: list[str]) -> int:
-    force = "--force" in argv
-    root = Path(__file__).resolve().parent.parent
-    return asyncio.run(run(root, force))
 
 
 if __name__ == "__main__":

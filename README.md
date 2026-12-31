@@ -101,6 +101,12 @@ cmake --build build
 
 ---
 
+## Voice Credits
+
+Character voices synthesized with **VOICEVOX**: `VOICEVOX:青山龍星` (Ren Kurosaki), `VOICEVOX:九州そら` (Mio Shiraishi), `VOICEVOX:麒ヶ島宗麟` (Kenichi Fujimori), `VOICEVOX:No.7` (Saki Aoi & `03:12` tape).
+
+---
+
 ## License
 
 Licensed under [MIT](LICENSE). Copyright Praveensenpai ([@Praveensenpai](https://github.com/Praveensenpai)).
