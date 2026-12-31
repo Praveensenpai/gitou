@@ -147,13 +147,32 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Force -Path "dist", "pkg", "pkg\assets\fonts" | Out-Null
+          if (Test-Path "pkg") { Remove-Item -Recurse -Force "pkg" }
+          New-Item -ItemType Directory -Force -Path "dist", "pkg" | Out-Null
           Copy-Item "build\Release\gitou.exe" "pkg\"
           Copy-Item "C:\gitou-deps\SDL3-3.4.22\lib\x64\SDL3.dll" "pkg\"
           Copy-Item "data" "pkg\data" -Recurse
-          Copy-Item "assets" "pkg\assets" -Recurse -Force
+          Copy-Item "assets" "pkg\assets" -Recurse
+          New-Item -ItemType Directory -Force -Path "pkg\assets\fonts" | Out-Null
           Copy-Item "C:\gitou-deps\fonts\*.otf" "pkg\assets\fonts\"
           Copy-Item "LICENSE", "README.md" "pkg\"
+
+          # Verify exact runtime asset layout (prevents nested assets/assets regression)
+          $required = @(
+            "pkg\gitou.exe",
+            "pkg\SDL3.dll",
+            "pkg\data\story.vn",
+            "pkg\assets\bg\title.png",
+            "pkg\assets\bg\cellar.png",
+            "pkg\assets\chars\mio_neutral.png",
+            "pkg\assets\voice\cl_001.wav",
+            "pkg\assets\fonts\NotoSerifCJKjp-Regular.otf"
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path $f)) { throw "Missing required Windows package file: $f" }
+          }
+          if (Test-Path "pkg\assets\assets") { throw "Invalid nested pkg\assets\assets directory detected!" }
+
           Compress-Archive -Path "pkg\*" -DestinationPath "dist\gitou-x86_64-windows.zip" -Force
           $hash = (Get-FileHash "dist\gitou-x86_64-windows.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  gitou-x86_64-windows.zip" | Out-File -FilePath "dist\gitou-x86_64-windows.zip.sha256" -Encoding ascii -NoNewline
