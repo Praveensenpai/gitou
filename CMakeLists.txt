@@ -5,14 +5,15 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Fetch stb_image.h once into build/deps so no oversized vendored header lives in src/third_party
+# Fetch pinned stb_image.h once into build/deps with SHA-256 verification
 set(STB_IMAGE_DIR "${CMAKE_BINARY_DIR}/deps")
 set(STB_IMAGE_HEADER "${STB_IMAGE_DIR}/stb_image.h")
 if(NOT EXISTS "${STB_IMAGE_HEADER}")
     file(MAKE_DIRECTORY "${STB_IMAGE_DIR}")
     file(DOWNLOAD
-        "https://raw.githubusercontent.com/nothings/stb/master/stb_image.h"
+        "https://raw.githubusercontent.com/nothings/stb/1da9ade1e66195252114f5da497f244704a6c58d/stb_image.h"
         "${STB_IMAGE_HEADER}"
+        EXPECTED_HASH SHA256=dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020
         TLS_VERIFY ON
     )
 endif()
