@@ -58,6 +58,12 @@ Installs the app, icon, and **Gitou (偽灯)** app launcher / desktop entry (no 
 curl -fsSL https://raw.githubusercontent.com/Praveensenpai/gitou/main/install.sh | bash
 ```
 
+To uninstall (add `--purge` after `bash -s --` to also delete saves):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Praveensenpai/gitou/main/uninstall.sh | bash
+```
+
 ### <img src="https://api.iconify.design/lucide/monitor.svg?color=%2338bdf8" width="18" height="18" align="absmiddle" /> Windows Setup
 
 Click **Download for Windows** above, extract the zip, and launch `gitou.exe`.
